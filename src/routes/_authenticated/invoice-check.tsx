@@ -2,14 +2,15 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { PRODUCTS, productPageTitle } from "@/lib/products";
 import { ProductName } from "@/components/ProductName";
 import { AlertTriangle, CheckCircle2, FileSearch, FileText, History, MinusCircle, Percent, Receipt, ShieldAlert, Upload } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/AppShell";
 import { Callout, Segmented, SegmentBar } from "@/components/dash/DashKit";
 import { PlatformName } from "@/components/brand/PlatformLogo";
 import { PeriodLoadError, PeriodPageSkeleton } from "@/components/workspace/PeriodFeedback";
 import { Button } from "@/components/ui/button";
-import { ActionBar, ActionDivider, NumberTiles, PageHeader, Section } from "@/components/workspace/PageKit";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { ActionBar, ActionDivider, PageHeader, type NumberTile } from "@/components/workspace/PageKit";
 import { arabicDate, money, percent, sar } from "@/lib/format";
 import { BALANCE_DIRECTION_AR, balanceDirection, statementFormula } from "@/lib/statement-of-account";
 import { costReconciliation } from "@/lib/cost-reconciliation";
@@ -56,6 +57,38 @@ const RESULT_TONE = {
 } as const;
 
 const RESULT_ICON = { good: CheckCircle2, bad: AlertTriangle, warn: AlertTriangle, muted: MinusCircle } as const;
+
+/** Inline figures, not individual cards; financial values are supplied unchanged. */
+function NumberTiles({ items }: { items: NumberTile[] }) {
+  return (
+    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 py-4 min-[480px]:grid-cols-2 xl:grid-cols-4">
+      {items.map((item) => (
+        <div key={item.label} className="min-w-0">
+          <dt className="text-[12.5px] leading-6 text-muted-foreground">{item.label}</dt>
+          <dd className={cn("num block break-words text-start text-[22px] font-semibold leading-8", item.tone === "danger" ? "text-destructive" : item.tone === "success" ? "text-success" : "text-foreground")}>{item.value}</dd>
+          {item.hint ? <dd className="mt-1 text-[11.5px] leading-5 text-muted-foreground">{item.hint}</dd> : null}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Flat disclosure rows keep detailed invoice evidence accessible without card shells. */
+function Section({ title, summary, defaultOpen = true, children }: { title: string; summary?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
+  return (
+    <Accordion type="single" collapsible defaultValue={defaultOpen ? "details" : ""}>
+      <AccordionItem value="details" className="border-border">
+        <AccordionTrigger className="gap-3 text-start hover:no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none [&>svg]:motion-reduce:transition-none">
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <span className="break-words font-display text-[15px] font-bold">{title}</span>
+            {summary ? <span className="break-words text-[12.5px] font-normal text-muted-foreground">{summary}</span> : null}
+          </span>
+        </AccordionTrigger>
+        <AccordionContent className="motion-reduce:animate-none">{children}</AccordionContent>
+      </AccordionItem>
+    </Accordion>
+  );
+}
 
 /** One ledger line's verdict (src/lib/invoice-ledger.ts) with its icon. */
 function ledgerResult(check: LedgerCheck): { label: string; tone: keyof typeof RESULT_TONE; icon: typeof CheckCircle2; amount?: number } {
@@ -116,7 +149,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
         }
       />
 
-      <ActionBar>
+      <ActionBar className="rounded-none border-0 border-b bg-transparent px-0 pb-3">
         <Segmented
           value={view}
           onChange={setView}
@@ -189,6 +222,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
             ]}
           />
           {vat ? (
+            <Section title="رسوم المنصة (شامل الضريبة)" summary={sar(vat.totalChargesIncVat)} defaultOpen={false}>
             <NumberTiles
               items={[
                 {
@@ -211,6 +245,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
                 },
               ]}
             />
+            </Section>
           ) : null}
           {overClaimed ? (
             <p className="text-[12.5px] leading-6 text-muted-foreground">
@@ -220,9 +255,10 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
         </>
       )}
 
-      {checks.length ? (
-        <Section title="حالة البنود" summary={lineSummary}>
-          <div className="p-5">
+      <Section title="دفتر المطابقة" summary={flaggedOnly ? "غير المطابقة فقط" : checks.length + " بند"}>
+        {checks.length ? (
+          <div className="space-y-2 pb-4">
+            <p className="text-[12.5px] text-muted-foreground">{lineSummary}</p>
             <SegmentBar
               segments={[
                 { key: "ok", label: "مطابق", value: matchedCount, display: String(matchedCount), color: "var(--color-success)" },
@@ -232,10 +268,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
               ]}
             />
           </div>
-        </Section>
-      ) : null}
-
-      <Section title="دفتر المطابقة" summary={flaggedOnly ? "غير المطابقة فقط" : checks.length + " بند"}>
+        ) : null}
         {/* Phones: one block per line instead of a table that would need sideways scrolling. */}
         <ul className="divide-y divide-border/60 sm:hidden">
           {visibleChecks.map((check) => {
@@ -345,7 +378,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
       {selected.invoice?.statementOfAccount ? <StatementSection period={selected} /> : null}
       <CostReconciliationSection period={selected} />
 
-      <section className="grid items-start gap-4 lg:grid-cols-2">
+      <section>
         <Section
           title={keetaExcelOnly ? "الضوابط الرسمية كما وردت في Excel" : "بنود الفاتورة كما وردت"}
           summary={(selected.invoice?.lines?.length ?? 0) + " بند"}
