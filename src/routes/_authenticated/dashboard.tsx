@@ -44,6 +44,9 @@ import { keetaCostSplit, keetaOutsideInvoice } from "@/lib/keeta-cost";
 import { CostDefinitionNote } from "@/components/dash/CostDefinitionNote";
 import { PLATFORM_COST_FORMULA_AR, hungerStationAdvertisingExVat, periodPlatformCharges, platformCostPct, salesExVat, totalPlatformCharges } from "@/lib/reporting-metrics";
 import { useBranchLabel } from "@/lib/use-branch-label";
+import { platformCostMap } from "@/lib/platform-cost-map";
+import { MARKETPLACE_CHARGE_CATEGORY_LABELS } from "@/lib/charges-mapper";
+import { branchNameKey } from "@/lib/reporting-metrics";
 
 type DashboardSearch = { company?: string; platform?: PlatformScope; month?: string };
 
@@ -389,6 +392,39 @@ function Dashboard() {
   const detailMetrics = [...detailStats, ...platformMetrics, ...(compensationMetrics ?? [])];
   const detailCount = detailMetrics.length + (can("exceptions.read") ? 0 : 1);
 
+  // Headline: the shared platform cost (same total and % as everywhere in the app) and what it is made of.
+  const costMap = platformCostMap(selected);
+  const byType = new Map<string, number>();
+  for (const line of costMap.lines) {
+    if (line.amount <= 0) continue;
+    const type = MARKETPLACE_CHARGE_CATEGORY_LABELS[line.category] ?? line.category;
+    byType.set(type, (byType.get(type) ?? 0) + line.amount);
+  }
+  const typesSorted = [...byType.entries()].sort((a, b) => b[1] - a[1]);
+  const topTypes = typesSorted.slice(0, 4);
+  const otherAmount = Math.max(0, costMap.total - topTypes.reduce((sum, [, amount]) => sum + amount, 0));
+  const breakdown = [...topTypes, ...(otherAmount > 0.005 ? [["أخرى", otherAmount] as [string, number]] : [])];
+  const breakdownTotal = breakdown.reduce((sum, [, amount]) => sum + amount, 0);
+  // Platform cost % for the last periods of this platform, oldest first.
+  const costTrend = periods
+    .filter((p) => p.platform === selected.platform && !p.superseded_by && (p.period_end ?? "") <= (selected.period_end ?? ""))
+    .sort((a, b) => (b.period_end ?? "").localeCompare(a.period_end ?? ""))
+    .slice(0, 6)
+    .reverse()
+    .map((p) => ({ label: p.label, value: platformCostPct(periodPlatformCharges(p), salesExVat(p.platform, p.summary)) }))
+    .filter((point): point is { label: string; value: number } => point.value !== null);
+  // Each branch's rate in the previous period of this platform, for the change column.
+  const previousRate = (branch: (typeof selected.branches)[number]): number | null => {
+    if (!previous) return null;
+    const match = previous.branches.find(
+      (b) => (branch.branchId && b.branchId === branch.branchId) || branchNameKey(b.branch) === branchNameKey(branch.branch),
+    );
+    if (!match) return null;
+    const sales = branchSales(match);
+    return sales ? branchCost(match) / sales : null;
+  };
+  const aboveAverageCount = selected.branches.filter((b) => branchRate(b) > branchAverageRate + 0.0005).length;
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -450,11 +486,63 @@ function Dashboard() {
       </ActionBar>
 
       <section aria-labelledby="period-headline" className="panel overflow-hidden">
-        <div className="grid gap-6 p-5 sm:p-6 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] xl:gap-8">
-          <div className="min-w-0">
-            <p id="period-headline" className="text-[13px] text-muted-foreground">{headline.label}</p>
-            <p className="num mt-1 truncate text-[30px] font-semibold leading-tight tracking-[-0.02em] sm:text-[38px]">{headline.value}</p>
-            <dl className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border">
+        <div className="grid xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="min-w-0 p-5 sm:p-6">
+            <p className="text-[13px] text-muted-foreground">
+              {selected.label} · <PlatformName platform={selected.platform} iconClassName="size-4 rounded" /> · <span className="num">{count(s.branchCount)}</span> فرع
+            </p>
+            <h2 id="period-headline" className="mt-2 font-display text-[20px] font-bold leading-[1.6] sm:text-[22px]">
+              أخذت المنصة <span className="num text-[30px] font-semibold tracking-[-0.02em] sm:text-[38px]">{money(costMap.total)}</span>{" "}
+              <span className="text-[15px] font-normal text-muted-foreground">ر.س</span>
+            </h2>
+            <p className="mt-1 text-[14px] text-muted-foreground">
+              {costMap.costPct === null ? (
+                PLATFORM_COST_FORMULA_AR
+              ) : (
+                <>
+                  <span className="num font-semibold text-foreground">{percent(costMap.costPct)}</span> من المبيعات بدون الضريبة
+                </>
+              )}
+            </p>
+            {costPctChange !== null && previous ? (
+              <span
+                className={cn(
+                  "mt-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold",
+                  Math.abs(costPctChange) < 0.05 ? "bg-muted text-muted-foreground" : costPctChange > 0 ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success",
+                )}
+              >
+                {Math.abs(costPctChange) < 0.05 ? "دون تغيير" : costPctChange > 0 ? "▲" : "▼"}{" "}
+                {Math.abs(costPctChange) < 0.05 ? null : <span className="num">{Math.abs(costPctChange).toFixed(1)}</span>}
+                {Math.abs(costPctChange) < 0.05 ? " عن " : " نقطة عن "}
+                {previous.label}
+              </span>
+            ) : null}
+            {breakdownTotal > 0 ? (
+              <>
+                <div aria-hidden className="mt-5 flex h-3 gap-0.5 overflow-hidden rounded-full">
+                  {breakdown.map(([type, amount], index) => (
+                    <span key={type} style={{ flex: amount / breakdownTotal, background: BREAKDOWN_FILLS[index] }} />
+                  ))}
+                </div>
+                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 xl:grid-cols-5">
+                  {breakdown.map(([type, amount], index) => (
+                    <div key={type} className="min-w-0">
+                      <dt className="flex items-center gap-1.5 truncate text-[11.5px] text-muted-foreground">
+                        <span className="size-2 shrink-0 rounded-full" style={{ background: BREAKDOWN_FILLS[index] }} />
+                        {type}
+                      </dt>
+                      <dd className="num mt-0.5 text-[13px] font-semibold">{money(amount)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </>
+            ) : null}
+            <CostDefinitionNote className="mt-4" />
+          </div>
+          <div className="min-w-0 border-t border-border bg-muted/20 p-5 sm:p-6 xl:border-s xl:border-t-0">
+            <p className="text-[12px] text-muted-foreground">{headline.label}</p>
+            <p className="num mt-1 truncate text-[22px] font-semibold">{headline.value}</p>
+            <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border">
               {supportingStats.map((item) => (
                 <div key={item.label} className="min-w-0 bg-card px-3.5 py-3">
                   <dt className="flex items-center gap-1.5 text-[11.5px] leading-5 text-muted-foreground">
@@ -466,8 +554,68 @@ function Dashboard() {
                 </div>
               ))}
             </dl>
-            <CostDefinitionNote className="mt-3" />
           </div>
+        </div>
+      </section>
+
+      <div className={cn("grid items-start gap-5", can("exceptions.read") && "xl:grid-cols-2")}>
+      {can("exceptions.read") ? (
+        <section aria-labelledby="attention" className="panel overflow-hidden">
+          <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+            <h2 id="attention" className="text-[14px] font-bold">
+              يحتاج انتباهك
+              {aboveAverageCount ? (
+                <span className="ms-2 text-[12px] font-normal text-muted-foreground">
+                  · <span className="num">{count(aboveAverageCount)}</span> فروع فوق متوسط التكلفة
+                </span>
+              ) : null}
+            </h2>
+            <Link to="/exceptions" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+              {PRODUCTS.radar.name} · الاستثناءات <ChevronLeft className="size-3.5" />
+            </Link>
+          </header>
+          <div className="grid grid-cols-3 gap-px border-b border-border bg-border">
+            <AttentionStat
+              label="الاستثناءات المفتوحة"
+              value={count(exceptionSummary.openCount)}
+              hint={count(exceptionSummary.criticalCount) + " حرج"}
+              tone={exceptionSummary.openCount ? "negative" : "default"}
+            />
+            <AttentionStat
+              label="قابل للاسترداد من المنصة"
+              value={sar(exceptionSummary.potentialRecovery)}
+              hint={"تحت المراجعة " + sar(exceptionSummary.underReview)}
+              tone="gold"
+            />
+            <AttentionStat
+              label="تم استرداده"
+              value={sar(exceptionSummary.recovered)}
+              hint={"حسب المسجل في «" + PRODUCTS.radar.name + "»"}
+              tone={exceptionSummary.recovered > 0 ? "positive" : "default"}
+            />
+          </div>
+          <div className="p-5">
+            <ActivityFeed items={attention} empty="لا توجد استثناءات مفتوحة في هذه الفترة." />
+          </div>
+        </section>
+      ) : null}
+
+      <SmartWatchCard selected={selected} periods={periods} />
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-2">
+        {costTrend.length >= 2 ? (
+          <TrendCard
+            value={costMap.costPct === null ? "—" : percent(costMap.costPct)}
+            label="نسبة تكلفة المنصة"
+            description={`آخر ${costTrend.length} فترات · ${PLATFORM_COST_FORMULA_AR}`}
+            variant="line"
+            data={costTrend}
+            format={(v) => percent(v, 1)}
+            band={costTrend.slice(-3).map((point) => ({ value: percent(point.value, 1), label: point.label }))}
+          />
+        ) : null}
+        <section className={cn("panel p-5", costTrend.length >= 2 ? "" : "xl:col-span-2")}>
           <figure className="min-w-0">
             <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
               <span className="text-[13px] font-semibold">
@@ -502,83 +650,7 @@ function Dashboard() {
               <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: DAILY_REST_FILL }} /> باقي {isHunger ? "صافي المبيعات" : "المبيعات"}</span>
             </div>
           </figure>
-        </div>
-      </section>
-
-      <div className={cn("grid items-start gap-5", can("exceptions.read") && "xl:grid-cols-2")}>
-      {can("exceptions.read") ? (
-        <section aria-labelledby="attention" className="panel overflow-hidden">
-          <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
-            <h2 id="attention" className="text-[14px] font-bold">يحتاج انتباهك</h2>
-            <Link to="/exceptions" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-              {PRODUCTS.radar.name} · الاستثناءات <ChevronLeft className="size-3.5" />
-            </Link>
-          </header>
-          <div className="grid grid-cols-3 gap-px border-b border-border bg-border">
-            <AttentionStat
-              label="الاستثناءات المفتوحة"
-              value={count(exceptionSummary.openCount)}
-              hint={count(exceptionSummary.criticalCount) + " حرج"}
-              tone={exceptionSummary.openCount ? "negative" : "default"}
-            />
-            <AttentionStat
-              label="قابل للاسترداد من المنصة"
-              value={sar(exceptionSummary.potentialRecovery)}
-              hint={"تحت المراجعة " + sar(exceptionSummary.underReview)}
-              tone="gold"
-            />
-            <AttentionStat
-              label="تم استرداده"
-              value={sar(exceptionSummary.recovered)}
-              hint={"حسب المسجل في «" + PRODUCTS.radar.name + "»"}
-              tone={exceptionSummary.recovered > 0 ? "positive" : "default"}
-            />
-          </div>
-          <div className="p-5">
-            <ActivityFeed items={attention} empty="لا توجد استثناءات مفتوحة في هذه الفترة." />
-          </div>
         </section>
-      ) : null}
-
-      <SmartWatchCard selected={selected} periods={periods} />
-      </div>
-
-      <div className="grid gap-5 md:grid-cols-2">
-        {isHunger ? (
-          // HungerStation's rate is commission ÷ net sales, both kept per day, so the chart can show the same rate daily.
-          <TrendCard
-            value={percent(s.commissionPct)}
-            label="نسبة العمولة"
-            description="نسبة العمولة يومياً خلال الفترة، والخط المتقطع متوسط الفترة · والشريط أدناه لآخر فترات هنقرستيشن."
-            variant="line"
-            data={days.filter((d) => d.netSales > 0).map((d) => ({ label: dayLabel(d.date), value: d.commission / d.netSales }))}
-            reference={s.commissionPct}
-            format={(v) => percent(v, 1)}
-            band={history.map((p) => ({ value: percent(p.summary.commissionPct, 1), label: p.label }))}
-          />
-        ) : (
-          <TrendCard
-            value={percent(s.commissionPct)}
-            label="نسبة عمولة المنصة"
-            description={`${costLabel} اليومية خلال الفترة · والشريط أدناه لآخر فترات ${selected.platform === "jahez" ? "جاهز" : "كيتا"}.`}
-            data={days.map((d) => ({ label: dayLabel(d.date), value: d.commission }))}
-            format={(v) => sar(v)}
-            band={history.map((p) => ({ value: percent(p.summary.commissionPct, 1), label: p.label }))}
-          />
-        )}
-        <TrendCard
-          value={count(s.orders)}
-          label="الطلبات"
-          description="عدد الطلبات يومياً خلال الفترة."
-          variant="bars"
-          data={days.map((d) => ({ label: dayLabel(d.date), value: d.orders }))}
-          format={(v) => `${count(v)} طلب`}
-          band={[
-            { value: count(days.length ? Math.round(s.orders / days.length) : 0), label: "متوسط يومي" },
-            { value: count(busiest?.orders ?? 0), label: busiest ? `أعلى يوم ${dayLabel(busiest.date)}` : "أعلى يوم" },
-            { value: count(days.length), label: "أيام" },
-          ]}
-        />
       </div>
 
       <section aria-labelledby="period-details" className="space-y-2.5">
@@ -609,12 +681,13 @@ function Dashboard() {
                   <th className="px-5 py-2.5 text-start font-medium">الفرع</th>
                   <th className="px-3 py-2.5 text-start font-medium">{isHunger ? "صافي المبيعات" : "المبيعات"}</th>
                   <th className="px-3 py-2.5 text-start font-medium">{costLabel}</th>
-                  <th className="w-48 px-5 py-2.5 text-start font-medium">
+                  <th className="w-48 px-3 py-2.5 text-start font-medium">
                     النسبة{" "}
                     <span className="font-normal">
                       (المتوسط <span className="num">{percent(branchAverageRate, 1)}</span>)
                     </span>
                   </th>
+                  {previous ? <th className="px-5 py-2.5 text-start font-medium">عن {previous.label}</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -623,12 +696,14 @@ function Dashboard() {
                   const sales = branchSales(branch);
                   const rate = branchRate(branch);
                   const aboveAverage = rate > branchAverageRate + 0.0005;
+                  const before = previousRate(branch);
+                  const change = before === null ? null : (rate - before) * 100;
                   return (
                     <tr key={branch.branch} className="border-b border-border/70 last:border-0">
                       <td className="max-w-[220px] truncate px-5 py-3 font-medium" title={branch.branch}>{branchLabel(selected.platform, branch.branchId, branch.branch)}</td>
                       <td className="px-3 py-3"><span className="num">{money(sales)}</span></td>
                       <td className="px-3 py-3"><span className="num text-destructive">{money(cost)}</span></td>
-                      <td className="px-5 py-3">
+                      <td className="px-3 py-3">
                         <div className="flex items-center gap-2" title={aboveAverage ? "أعلى من متوسط الفروع" : "عند متوسط الفروع أو أقل"}>
                           <span className="relative h-2 flex-1">
                             <span
@@ -644,6 +719,17 @@ function Dashboard() {
                           <span className={cn("num w-12 text-end text-xs", aboveAverage ? "font-semibold text-foreground" : "text-muted-foreground")}>{percent(rate, 1)}</span>
                         </div>
                       </td>
+                      {previous ? (
+                        <td
+                          className={cn(
+                            "whitespace-nowrap px-5 py-3 text-xs font-semibold",
+                            change === null || Math.abs(change) < 0.05 ? "text-muted-foreground" : change > 0 ? "text-destructive" : "text-success",
+                          )}
+                        >
+                          {change === null ? "—" : Math.abs(change) < 0.05 ? "=" : (change > 0 ? "▲ " : "▼ ")}
+                          {change !== null && Math.abs(change) >= 0.05 ? <span className="num">{Math.abs(change).toFixed(1)}</span> : null}
+                        </td>
+                      ) : null}
                     </tr>
                   );
                 })}
@@ -654,6 +740,9 @@ function Dashboard() {
     </div>
   );
 }
+
+/** Platform-cost breakdown colours: the gold accent, then the cool chart tokens; "other" stays neutral. */
+const BREAKDOWN_FILLS = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "oklch(0.82 0.02 210)"];
 
 const STAT_TONE: Record<NonNullable<StatTile["tone"]>, string> = {
   default: "text-foreground",
