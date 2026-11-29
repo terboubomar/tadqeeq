@@ -1,16 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PRODUCTS, productPageTitle } from "@/lib/products";
 import { ProductName } from "@/components/ProductName";
-import { AlertTriangle, CheckCircle2, FileSearch, FileText, History, MinusCircle, Percent, Receipt, ShieldAlert, Upload } from "lucide-react";
+import { AlertTriangle, CheckCircle2, History, MinusCircle, ShieldAlert, Upload } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/AppShell";
-import { Callout, Segmented, SegmentBar } from "@/components/dash/DashKit";
+import { Callout } from "@/components/dash/DashKit";
 import { PlatformName } from "@/components/brand/PlatformLogo";
 import { PeriodLoadError, PeriodPageSkeleton } from "@/components/workspace/PeriodFeedback";
 import { Button } from "@/components/ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { ActionBar, ActionDivider, PageHeader, type NumberTile } from "@/components/workspace/PageKit";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { PageHeader } from "@/components/workspace/PageKit";
 import { arabicDate, money, percent, sar } from "@/lib/format";
 import { BALANCE_DIRECTION_AR, balanceDirection, statementFormula } from "@/lib/statement-of-account";
 import { costReconciliation } from "@/lib/cost-reconciliation";
@@ -57,21 +58,6 @@ const RESULT_TONE = {
 } as const;
 
 const RESULT_ICON = { good: CheckCircle2, bad: AlertTriangle, warn: AlertTriangle, muted: MinusCircle } as const;
-
-/** Inline figures, not individual cards; financial values are supplied unchanged. */
-function NumberTiles({ items }: { items: NumberTile[] }) {
-  return (
-    <dl className="grid grid-cols-1 gap-x-6 gap-y-4 py-4 min-[480px]:grid-cols-2 xl:grid-cols-4">
-      {items.map((item) => (
-        <div key={item.label} className="min-w-0">
-          <dt className="text-[12.5px] leading-6 text-muted-foreground">{item.label}</dt>
-          <dd className={cn("num block break-words text-start text-[22px] font-semibold leading-8", item.tone === "danger" ? "text-destructive" : item.tone === "success" ? "text-success" : "text-foreground")}>{item.value}</dd>
-          {item.hint ? <dd className="mt-1 text-[11.5px] leading-5 text-muted-foreground">{item.hint}</dd> : null}
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 /** Flat disclosure rows keep detailed invoice evidence accessible without card shells. */
 function Section({ title, summary, defaultOpen = true, children }: { title: string; summary?: ReactNode; defaultOpen?: boolean; children: ReactNode }) {
@@ -125,7 +111,8 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
     flaggedCount > 0 ? flaggedCount + " بند يحتاج مراجعة من " + checks.length : checks.length + " بند · كلها مطابقة";
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
       <PageHeader
         crumbs={[{ label: "الرئيسية", to: "/dashboard" }, { label: "التدقيق" }, { label: PRODUCTS.mutabiq.name }]}
         title={<ProductName product="mutabiq" />}
@@ -148,30 +135,17 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
           ) : null
         }
       />
-
-      <ActionBar className="rounded-none border-0 border-b bg-transparent px-0 pb-3">
-        <Segmented
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "all", label: "كل البنود" },
-            { value: "flagged", label: `غير المطابقة (${flaggedCount})` },
-          ]}
-        />
-        <ActionDivider />
-        <Button asChild variant="ghost" size="sm"><Link to="/exceptions">
-          <ShieldAlert className="size-4 text-primary-text" />
-          <span>{"الاستثناءات في «" + PRODUCTS.radar.name + "»"}</span>
-        </Link></Button>
+      <nav aria-label="إجراءات الفترة" className="flex flex-wrap items-center gap-1" data-noprint>
         <Button asChild variant="ghost" size="sm"><Link to="/history">
-          <History className="size-4 text-primary-text" />
+          <History className="size-4" />
           الفترات السابقة
         </Link></Button>
-        <Button asChild variant="ghost" size="sm"><Link to="/import">
-          <Upload className="size-4 text-primary-text" />
+        <Button asChild variant="outline" size="sm"><Link to="/import">
+          <Upload className="size-4" />
           رفع فترة
         </Link></Button>
-      </ActionBar>
+      </nav>
+      </div>
 
       {!hasOfficialControl ? (
         <Callout tone="warning" icon={AlertTriangle} title="لم تُرفق فاتورة لهذه الفترة">
@@ -182,93 +156,59 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
               : "الأرقام أدناه محتسبة من بيانات الطلبات فقط. أعد رفع الفترة مع ملف الفاتورة (PDF) لإظهار الفروقات."}
         </Callout>
       ) : (
-        <>
-          <NumberTiles
-            items={[
-              {
-                label: "فرق المطالبة عن المحتسب",
-                value: money(totalDiff) + " ر.س",
-                hint: overClaimed
-                  ? "المنصة طالبت بأكثر من المحتسب"
-                  : underClaimed
-                    ? "المطالبة أقل من المحتسب"
-                    : "ضمن هامش التسامح",
-                icon: overClaimed ? AlertTriangle : CheckCircle2,
-                tone: overClaimed ? "danger" : "success",
-              },
-              {
-                label: "بنود تحتاج مراجعة",
-                value: String(flaggedCount),
-                hint: "من أصل " + checks.length + " بند مطابَق",
-                icon: FileSearch,
-                tone: flaggedCount ? "gold" : "plain",
-              },
-              {
-                label: "بنود لم تُقرأ من الفاتورة",
-                value: String(missingCount),
-                hint: "قيمة المقارنة الرسمية غير متاحة",
-                icon: MinusCircle,
-              },
-              {
-                label: keetaExcelOnly ? "Invoice amount حسب Invoice Details" : "إجمالي الفاتورة شامل الضريبة",
-                value: keetaExcelOnly ? sar(selected.invoice?.keetaExcelInvoiceAmount ?? 0) : sar(selected.invoice?.totalIncVat ?? 0),
-                hint: keetaExcelOnly
-                  ? "من ورقة Invoice Details"
-                  : selected.invoice?.invoiceNo
-                    ? "فاتورة رقم " + selected.invoice.invoiceNo
-                    : "حسب ملف PDF",
-                icon: FileText,
-              },
-            ]}
-          />
-          {vat ? (
-            <Section title="رسوم المنصة (شامل الضريبة)" summary={sar(vat.totalChargesIncVat)} defaultOpen={false}>
-            <NumberTiles
-              items={[
-                {
-                  label: "رسوم المنصة (بدون الضريبة)",
-                  value: sar(vat.totalChargesExVat),
-                  hint: vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة من بيانات الطلبات",
-                  icon: Receipt,
-                },
-                {
-                  label: "ضريبة القيمة المضافة 15%",
-                  value: sar(vat.vat15Pct),
-                  hint: vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة: 15% من الرسوم",
-                  icon: Percent,
-                },
-                {
-                  label: "رسوم المنصة (شامل الضريبة)",
-                  value: sar(vat.totalChargesIncVat),
-                  hint: "لا تقارنها بأرقام «بدون الضريبة»",
-                  icon: Receipt,
-                },
-              ]}
-            />
-            </Section>
-          ) : null}
-          {overClaimed ? (
-            <p className="text-[12.5px] leading-6 text-muted-foreground">
-              المنصة طالبت بمبلغ أعلى من المحتسب. راجع البنود المعلَّمة وافتح استثناءً لكل فرق.
+        <section aria-label="ملخص المطابقة" className="grid gap-5 border-y border-border py-5 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] sm:gap-8">
+          <div className="min-w-0 space-y-2">
+            <h2 className="text-[13px] font-medium text-muted-foreground">فرق المطالبة عن المحتسب</h2>
+            <p className={cn("flex flex-wrap items-baseline gap-x-2 text-[32px] font-semibold leading-10", overClaimed ? "text-destructive" : "text-success")}>
+              <span className="num max-w-full break-words">{money(totalDiff)}</span>
+              <span className="text-[13px] font-medium">ر.س</span>
             </p>
-          ) : null}
-        </>
+            <p className="text-[12.5px] leading-6 text-muted-foreground">
+              {overClaimed ? "المنصة طالبت بأكثر من المحتسب" : underClaimed ? "المطالبة أقل من المحتسب" : "ضمن هامش التسامح"}
+            </p>
+            {overClaimed ? <p className="max-w-prose text-[12px] leading-6 text-muted-foreground">
+              المنصة طالبت بمبلغ أعلى من المحتسب. راجع البنود المعلَّمة وافتح استثناءً لكل فرق.
+            </p> : null}
+          </div>
+          <dl className="min-w-0 space-y-1 border-t border-border pt-4 sm:border-s sm:border-t-0 sm:ps-8 sm:pt-0">
+            <dt className="text-[13px] text-muted-foreground">{keetaExcelOnly ? "Invoice amount حسب Invoice Details" : "إجمالي الفاتورة شامل الضريبة"}</dt>
+            <dd className="num block max-w-full break-words text-[22px] font-semibold leading-8">{keetaExcelOnly ? sar(selected.invoice?.keetaExcelInvoiceAmount ?? 0) : sar(selected.invoice?.totalIncVat ?? 0)}</dd>
+            <dd className="text-[12px] leading-6 text-muted-foreground">{keetaExcelOnly ? "من ورقة Invoice Details" : selected.invoice?.invoiceNo ? "فاتورة رقم " + selected.invoice.invoiceNo : "حسب ملف PDF"}</dd>
+          </dl>
+        </section>
       )}
 
-      <Section title="دفتر المطابقة" summary={flaggedOnly ? "غير المطابقة فقط" : checks.length + " بند"}>
+      <Tabs defaultValue="ledger" dir="rtl">
+        <TabsList aria-label="عرض المطابقة" className="grid h-auto w-full grid-cols-2 justify-start rounded-none border-b border-border bg-transparent p-0 sm:inline-flex sm:w-auto">
+          <TabsTrigger value="ledger" className="rounded-none border-b-2 border-transparent px-4 py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none motion-reduce:transition-none">دفتر المطابقة</TabsTrigger>
+          <TabsTrigger value="details" className="rounded-none border-b-2 border-transparent px-4 py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none motion-reduce:transition-none">تفاصيل الفاتورة</TabsTrigger>
+        </TabsList>
+        <TabsContent value="ledger" className="mt-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+          <p className="text-[13px] font-medium">{lineSummary}</p>
+          <Button asChild variant={flaggedCount ? "outline" : "ghost"} size="sm"><Link to="/exceptions">
+            <ShieldAlert className="size-4 text-primary-text" />
+            <span>{"الاستثناءات في «" + PRODUCTS.radar.name + "»"}</span>
+          </Link></Button>
+        </div>
         {checks.length ? (
-          <div className="space-y-2 pb-4">
-            <p className="text-[12.5px] text-muted-foreground">{lineSummary}</p>
-            <SegmentBar
-              segments={[
-                { key: "ok", label: "مطابق", value: matchedCount, display: String(matchedCount), color: "var(--color-success)" },
-                { key: "flag", label: "يحتاج مراجعة", value: flaggedPresent, display: String(flaggedPresent), color: "var(--color-destructive)" },
-                { key: "missing", label: "لم يُقرأ", value: missingCount, display: String(missingCount), color: "var(--color-ink-muted)" },
-                { key: "inv", label: "من الفاتورة فقط", value: invoiceOnlyCount, display: String(invoiceOnlyCount), color: "var(--color-primary)" },
-              ]}
-            />
-          </div>
+          <dl className="mb-4 flex flex-wrap gap-x-5 gap-y-2 text-[12px]">
+            {[
+              { label: "مطابق", count: matchedCount, tone: "bg-success" },
+              { label: "يحتاج مراجعة", count: flaggedPresent, tone: "bg-destructive" },
+              { label: "لم يُقرأ", count: missingCount, tone: "bg-muted-foreground" },
+              { label: "من الفاتورة فقط", count: invoiceOnlyCount, tone: "bg-primary" },
+            ].map((status) => <div key={status.label} className="flex items-center gap-1.5">
+              <span aria-hidden="true" className={cn("size-1.5 rounded-full", status.tone)} />
+              <dt className="text-muted-foreground">{status.label}</dt>
+              <dd className="num font-semibold">{String(status.count)}</dd>
+            </div>)}
+          </dl>
         ) : null}
+        <div role="group" aria-label="تصفية البنود" className="flex flex-wrap gap-1 border-y border-border bg-muted/30 px-2 py-2" data-noprint>
+          <Button variant={view === "all" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "all"} onClick={() => setView("all")}>كل البنود</Button>
+          <Button variant={view === "flagged" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "flagged"} onClick={() => setView("flagged")}>غير المطابقة (<span className="num">{flaggedCount}</span>)</Button>
+        </div>
         {/* Phones: one block per line instead of a table that would need sideways scrolling. */}
         <ul className="divide-y divide-border/60 sm:hidden">
           {visibleChecks.map((check) => {
@@ -307,7 +247,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
         <div data-scroll className="hidden overflow-x-auto sm:block">
           <table className="w-full min-w-[620px] text-[13.5px]">
             <thead>
-              <tr className="text-[11.5px] text-muted-foreground">
+              <tr className="bg-muted/30 text-[11.5px] text-muted-foreground">
                 <th className="border-b border-border px-4 py-2.5 text-start font-semibold">البند</th>
                 <th scope="col" className="w-[150px] border-b border-border px-4 py-2.5 text-end font-semibold">المحتسب</th>
                 <th scope="col" className="w-[150px] border-b border-border px-4 py-2.5 text-end font-semibold">الفاتورة</th>
@@ -372,8 +312,20 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
           الفرق = الفاتورة − المحتسب، ويظهر فقط إذا زاد على {LEDGER_DIFFERENCE_THRESHOLD} ر.س.
         </p>
         {!visibleChecks.length ? <p className="px-5 py-8 text-center text-sm text-muted-foreground">لا توجد بنود غير مطابقة.</p> : null}
-      </Section>
+        </TabsContent>
 
+        <TabsContent value="details" className="mt-4">
+      {hasOfficialControl && vat ? (
+        <Section title="رسوم المنصة (شامل الضريبة)" summary={sar(vat.totalChargesIncVat)}>
+          <dl className="space-y-3 py-2 text-[13px]">
+            <Row label="رسوم المنصة (بدون الضريبة)" value={sar(vat.totalChargesExVat)} />
+            <Row label="ضريبة القيمة المضافة 15%" value={sar(vat.vat15Pct)} />
+            <Row label="رسوم المنصة (شامل الضريبة)" value={sar(vat.totalChargesIncVat)} />
+          </dl>
+          <p className="text-[12px] leading-6 text-muted-foreground">{vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة من بيانات الطلبات"} · {vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة: 15% من الرسوم"}</p>
+          <p className="text-[12px] leading-6 text-muted-foreground">لا تقارنها بأرقام «بدون الضريبة»</p>
+        </Section>
+      ) : null}
       {selected.invoice?.lineDetails?.length ? <InvoiceLinesSection period={selected} /> : null}
       {selected.invoice?.statementOfAccount ? <StatementSection period={selected} /> : null}
       <CostReconciliationSection period={selected} />
@@ -514,6 +466,8 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
           </div>
         </Section>
       </section>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

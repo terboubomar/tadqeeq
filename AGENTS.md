@@ -65,4 +65,4 @@ Tadqeeq is a production-critical product. It is not an MVP. Preserve existing be
 - Telegram branch evidence links are written only by the privileged webhook handler; media is stored by reference only and streamed on demand after workspace and branch authorization.
 - Never commit secrets or `.env` values to the repository, and never leak client restaurant names, figures, or invoice data into searches, logs, or public content.
 - Keep period-request presentation states in the browser-safe period-view-state helper and shared workspace feedback components; why: failed requests must not masquerade as empty workspaces or alter financial data.
-- Keep invoice-check's inline metrics and flat disclosure wrappers local to that route; why: presentation refinements must not change other products or financial expressions.
+- Keep invoice-check's financial summary, ledger/details tabs, and flat disclosures local to that route; why: presentation refinements must not change other products or financial expressions.
