@@ -4,11 +4,14 @@ import { toast } from "sonner";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
+  ArrowDownRight,
+  ArrowUpRight,
   Banknote,
   CalendarDays,
   ChevronLeft,
   CircleAlert,
   CreditCard,
+  Minus,
   Percent,
   PieChart,
   Receipt,
@@ -22,9 +25,11 @@ import {
   Upload,
   Wallet,
 } from "lucide-react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { EmptyState } from "@/components/AppShell";
 import { CombinedDashboard, ScopeBar, type ScopeValue } from "@/components/dash/CombinedDashboard";
+import { CostBreakdownHero } from "@/components/dash/CostBreakdownHero";
+import { DailyPerformanceCard, type DailyPoint } from "@/components/dash/DailyPerformanceCard";
+import { ExecutiveKpiStrip, type ExecutiveKpiItem } from "@/components/dash/ExecutiveKpiStrip";
 import { ActivityFeed, ChartCard, MetricCard, TrendCard, type FeedItem, type StatTile } from "@/components/dash/DashKit";
 import { useWorkspaceAccess } from "@/components/WorkspaceAccessProvider";
 import { AI_UI_ENABLED } from "@/lib/ai/config";
@@ -41,7 +46,6 @@ import { ActionBar, PageHeader } from "@/components/workspace/PageKit";
 import { PRODUCTS } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { keetaCostSplit, keetaOutsideInvoice } from "@/lib/keeta-cost";
-import { CostDefinitionNote } from "@/components/dash/CostDefinitionNote";
 import { PLATFORM_COST_FORMULA_AR, hungerStationAdvertisingExVat, periodPlatformCharges, platformCostPct, salesExVat, totalPlatformCharges } from "@/lib/reporting-metrics";
 import { useBranchLabel } from "@/lib/use-branch-label";
 import { platformCostMap } from "@/lib/platform-cost-map";
@@ -67,12 +71,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   }),
   component: Dashboard,
 });
-
-/** Daily chart colours: the platform's share in the accent, the rest of the day's sales in a cool grey (checked for colour-blind separation and 3:1 contrast on the card). */
-const DAILY_COST_FILL = "var(--color-chart-1)";
-const DAILY_REST_FILL = "oklch(0.66 0.02 230)";
-
-type DailyPoint = { date: string; sales: number; cost: number; rest: number };
 
 type Metric = { label: string; value: string; hint?: string; icon: typeof Banknote; tone?: "default" | "positive" | "negative" };
 
@@ -118,7 +116,17 @@ function Dashboard() {
   }
 
   if (isLoading) {
-    return <p className="py-20 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>;
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label="جارٍ تحميل اللوحة التنفيذية">
+        <div className="h-14 animate-pulse rounded-xl bg-muted/70" />
+        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="panel h-32 animate-pulse bg-card/70" />
+          ))}
+        </div>
+        <div className="panel h-64 animate-pulse bg-card/70" />
+      </div>
+    );
   }
 
   if (!selected) {
@@ -197,12 +205,6 @@ function Dashboard() {
   const costTotal = days.reduce((sum, day) => sum + day.commission, 0);
   const busiest = days.reduce<(typeof days)[number] | null>((max, day) => (!max || day.orders > max.orders ? day : max), null);
   const dayLabel = (date: string) => date.slice(8, 10) + "/" + date.slice(5, 7);
-
-  // Same platform, latest versions only, newest first — for the commission trend strip.
-  const history = periods
-    .filter((p) => p.platform === selected.platform && !p.superseded_by)
-    .sort((a, b) => (b.period_end ?? "").localeCompare(a.period_end ?? ""))
-    .slice(0, 3);
 
   // Platform cost %: total platform charges ÷ sales without VAT, with the previous period of the same platform.
   const costPct = platformCostPct(periodPlatformCharges(selected), salesExVat(selected.platform, s));
@@ -388,7 +390,6 @@ function Dashboard() {
   const headline = statItems[0]!;
   const restStats = statItems.slice(1);
   const detailStats = restStats.slice(0, 2);
-  const supportingStats = restStats.slice(2);
   const detailMetrics = [...detailStats, ...platformMetrics, ...(compensationMetrics ?? [])];
   const detailCount = detailMetrics.length + (can("exceptions.read") ? 0 : 1);
 
@@ -424,6 +425,73 @@ function Dashboard() {
     return sales ? branchCost(match) / sales : null;
   };
   const aboveAverageCount = selected.branches.filter((b) => branchRate(b) > branchAverageRate + 0.0005).length;
+
+  const totalChargesValue = isHunger ? (periodPlatformCharges(selected) ?? s.totalCharges) : s.totalCharges;
+  const totalChargesHint = isHunger
+    ? hsAdsExVat
+      ? `عمولة + رسوم دفع + حملات + تعويضات + إعلانات ${sar(hsAdsExVat)}`
+      : "عمولة + رسوم دفع + حملات + تعويضات · بدون الضريبة"
+    : isJahez
+      ? "عمولة + رسوم مدفوعات + عروض توصيل"
+      : `${percent(platformCostPct(totalPlatformCharges("keeta", s), salesExVat("keeta", s)) ?? 0)} من المبيعات بدون الضريبة`;
+
+  const kpiItems: ExecutiveKpiItem[] = [
+    {
+      label: headline.label,
+      value: headline.value,
+      hint: `متوسط يومي ${sar(days.length ? salesTotal / days.length : 0)}`,
+      icon: ShoppingBag,
+      tone: "gold",
+      spark: daily.map((d) => d.sales),
+      sparkColor: "var(--color-primary)",
+    },
+    {
+      label: isHunger ? "إجمالي ما خصمته المنصة" : isJahez ? "فاتورة جاهز المحتسبة (بدون الضريبة)" : "إجمالي تكلفة كيتا (بدون الضريبة)",
+      value: sar(totalChargesValue),
+      hint: totalChargesHint,
+      icon: Receipt,
+      tone: "negative",
+      spark: daily.map((d) => d.cost),
+      sparkColor: "var(--color-destructive)",
+    },
+    {
+      label: "نسبة تكلفة المنصة",
+      value: costPct === null ? "—" : percent(costPct),
+      hint: PLATFORM_COST_FORMULA_AR,
+      icon: PieChart,
+      tone: "default",
+      delta:
+        costPctChange !== null && previous && previousCostPct !== null
+          ? {
+              value: costPctChange,
+              label:
+                Math.abs(costPctChange) < 0.05
+                  ? `ثابتة عن ${previous.label}`
+                  : `${Math.abs(costPctChange).toFixed(1)} نقطة عن ${previous.label}`,
+              goodDirection: "down",
+            }
+          : undefined,
+      spark: costTrend.length >= 2 ? costTrend.map((p) => p.value) : undefined,
+      sparkColor: "var(--color-chart-2)",
+    },
+    {
+      label: "إجمالي الطلبات",
+      value: count(s.orders),
+      hint: `متوسط قيمة الطلب ${sar(s.orders ? s.grossSales / s.orders : 0)}`,
+      icon: ShoppingCart,
+      tone: "default",
+      spark: days.map((d) => d.orders),
+      sparkColor: "var(--color-chart-3)",
+    },
+  ];
+
+  const keetaSecondaryLine =
+    keetaSplit && keetaOutside
+      ? [
+          { label: "فاتورة كيتا الضريبية", value: sar(keetaSplit.taxInvoice), hint: "عمولة الطلبات + الإعلانات" },
+          { label: "مصاريف خارج الفاتورة", value: sar(keetaOutside.total), hint: keetaOutside.hint || undefined },
+        ]
+      : undefined;
 
   return (
     <div className="space-y-5">
@@ -485,78 +553,19 @@ function Dashboard() {
         ) : null}
       </ActionBar>
 
-      <section aria-labelledby="period-headline" className="panel overflow-hidden">
-        <div className="grid xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-          <div className="min-w-0 p-5 sm:p-6">
-            <p className="text-[13px] text-muted-foreground">
-              {selected.label} · <PlatformName platform={selected.platform} iconClassName="size-4 rounded" /> · <span className="num">{count(s.branchCount)}</span> فرع
-            </p>
-            <h2 id="period-headline" className="mt-2 font-display text-[20px] font-bold leading-[1.6] sm:text-[22px]">
-              أخذت المنصة <span className="num text-[30px] font-semibold tracking-[-0.02em] sm:text-[38px]">{money(costMap.total)}</span>{" "}
-              <span className="text-[15px] font-normal text-muted-foreground">ر.س</span>
-            </h2>
-            <p className="mt-1 text-[14px] text-muted-foreground">
-              {costMap.costPct === null ? (
-                PLATFORM_COST_FORMULA_AR
-              ) : (
-                <>
-                  <span className="num font-semibold text-foreground">{percent(costMap.costPct)}</span> من المبيعات بدون الضريبة
-                </>
-              )}
-            </p>
-            {costPctChange !== null && previous ? (
-              <span
-                className={cn(
-                  "mt-3 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] font-semibold",
-                  Math.abs(costPctChange) < 0.05 ? "bg-muted text-muted-foreground" : costPctChange > 0 ? "bg-destructive/10 text-destructive" : "bg-success/10 text-success",
-                )}
-              >
-                {Math.abs(costPctChange) < 0.05 ? "دون تغيير" : costPctChange > 0 ? "▲" : "▼"}{" "}
-                {Math.abs(costPctChange) < 0.05 ? null : <span className="num">{Math.abs(costPctChange).toFixed(1)}</span>}
-                {Math.abs(costPctChange) < 0.05 ? " عن " : " نقطة عن "}
-                {previous.label}
-              </span>
-            ) : null}
-            {breakdownTotal > 0 ? (
-              <>
-                <div aria-hidden className="mt-5 flex h-3 gap-0.5 overflow-hidden rounded-full">
-                  {breakdown.map(([type, amount], index) => (
-                    <span key={type} style={{ flex: amount / breakdownTotal, background: BREAKDOWN_FILLS[index] }} />
-                  ))}
-                </div>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3 xl:grid-cols-5">
-                  {breakdown.map(([type, amount], index) => (
-                    <div key={type} className="min-w-0">
-                      <dt className="flex items-center gap-1.5 truncate text-[11.5px] text-muted-foreground">
-                        <span className="size-2 shrink-0 rounded-full" style={{ background: BREAKDOWN_FILLS[index] }} />
-                        {type}
-                      </dt>
-                      <dd className="num mt-0.5 text-[13px] font-semibold">{money(amount)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </>
-            ) : null}
-            <CostDefinitionNote className="mt-4" />
-          </div>
-          <div className="min-w-0 border-t border-border bg-muted/20 p-5 sm:p-6 xl:border-s xl:border-t-0">
-            <p className="text-[12px] text-muted-foreground">{headline.label}</p>
-            <p className="num mt-1 truncate text-[22px] font-semibold">{headline.value}</p>
-            <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-border bg-border">
-              {supportingStats.map((item) => (
-                <div key={item.label} className="min-w-0 bg-card px-3.5 py-3">
-                  <dt className="flex items-center gap-1.5 text-[11.5px] leading-5 text-muted-foreground">
-                    <item.icon className="size-3.5 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                  </dt>
-                  <dd className={cn("num mt-1 truncate text-[17px] font-semibold", STAT_TONE[item.tone ?? "default"])}>{item.value}</dd>
-                  {item.hint ? <dd className="mt-0.5 text-[10.5px] leading-4 text-muted-foreground">{item.hint}</dd> : null}
-                </div>
-              ))}
-            </dl>
-          </div>
-        </div>
-      </section>
+      <ExecutiveKpiStrip items={kpiItems} />
+
+      <CostBreakdownHero
+        periodLabel={selected.label}
+        platform={selected.platform}
+        branchCount={s.branchCount}
+        totalCost={costMap.total}
+        costPct={costMap.costPct}
+        costPctChange={costPctChange}
+        previousLabel={previous?.label}
+        slices={breakdown.map(([label, amount]) => ({ label, amount }))}
+        secondaryLine={keetaSecondaryLine}
+      />
 
       <div className={cn("grid items-start gap-5", can("exceptions.read") && "xl:grid-cols-2")}>
       {can("exceptions.read") ? (
@@ -615,46 +624,26 @@ function Dashboard() {
             band={costTrend.slice(-3).map((point) => ({ value: percent(point.value, 1), label: point.label }))}
           />
         ) : null}
-        <section className={cn("panel p-5", costTrend.length >= 2 ? "" : "xl:col-span-2")}>
-          <figure className="min-w-0">
-            <figcaption className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-              <span className="text-[13px] font-semibold">
-                {isHunger ? "المبيعات والعمولة يومياً" : isJahez ? "المبيعات وعمولة جاهز يومياً" : "المبيعات وتكلفة المنصة يومياً"}
-              </span>
-              <span className="flex flex-wrap gap-x-4 text-[11.5px] text-muted-foreground">
-                <span>
-                  {isHunger ? "صافي المبيعات" : "المبيعات"} <span className="num text-foreground">{sar(salesTotal)}</span>
-                </span>
-                <span>
-                  متوسط يومي <span className="num text-foreground">{sar(days.length ? salesTotal / days.length : 0)}</span>
-                </span>
-                <span>
-                  {costLabel} <span className="num text-destructive">{sar(costTotal)}</span>
-                </span>
-              </span>
-            </figcaption>
-            <div className="mt-3 h-64 xl:h-72" dir="ltr">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={daily} margin={{ top: 4, right: 4, left: 0, bottom: 0 }} barCategoryGap="18%">
-                  <CartesianGrid stroke="var(--color-border)" strokeOpacity={0.6} vertical={false} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} tickLine={false} axisLine={{ stroke: "var(--color-border)" }} minTickGap={12} />
-                  <YAxis tickFormatter={(value: number) => short(value)} tick={{ fontSize: 11, fill: "var(--color-muted-foreground)" }} tickLine={false} axisLine={false} width={44} />
-                  <Tooltip content={<DailyTip salesLabel={isHunger ? "صافي المبيعات" : "المبيعات"} costLabel={costLabel} />} cursor={{ fill: "var(--color-muted)", fillOpacity: 0.6 }} />
-                  <Bar dataKey="cost" stackId="day" fill={DAILY_COST_FILL} stroke="var(--color-card)" strokeWidth={1} maxBarSize={22} isAnimationActive={false} />
-                  <Bar dataKey="rest" stackId="day" fill={DAILY_REST_FILL} stroke="var(--color-card)" strokeWidth={1} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="mt-2 flex justify-center gap-5 text-[11.5px] text-muted-foreground">
-              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: DAILY_COST_FILL }} /> {costLabel}</span>
-              <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm" style={{ background: DAILY_REST_FILL }} /> باقي {isHunger ? "صافي المبيعات" : "المبيعات"}</span>
-            </div>
-          </figure>
-        </section>
+        <DailyPerformanceCard
+          className={costTrend.length >= 2 ? "" : "xl:col-span-2"}
+          title={isHunger ? "المبيعات والعمولة يومياً" : isJahez ? "المبيعات وعمولة جاهز يومياً" : "المبيعات وتكلفة المنصة يومياً"}
+          salesLabel={isHunger ? "صافي المبيعات" : "المبيعات"}
+          costLabel={costLabel}
+          data={daily}
+          salesTotal={salesTotal}
+          costTotal={costTotal}
+          dayCount={days.length}
+          busiestDay={busiest ? { label: dayLabel(busiest.date), orders: busiest.orders } : null}
+        />
       </div>
 
-      <section aria-labelledby="period-details" className="space-y-2.5">
-        <h2 id="period-details" className="font-display text-[15px] font-bold">تفاصيل الفترة</h2>
+      <section aria-labelledby="period-details" className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="period-details" className="font-display text-[15px] font-bold">تفاصيل الفترة</h2>
+          <span className="num rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
+            {count(detailCount)} مؤشرات
+          </span>
+        </div>
         <div className={cn("grid gap-4 sm:grid-cols-2", detailCount % 4 === 0 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
           {detailMetrics.map((m) => (
             <MetricCard key={m.label} label={m.label} value={m.value} hint={m.hint} icon={m.icon} tone={m.tone} />
@@ -699,13 +688,13 @@ function Dashboard() {
                   const before = previousRate(branch);
                   const change = before === null ? null : (rate - before) * 100;
                   return (
-                    <tr key={branch.branch} className="border-b border-border/70 last:border-0">
+                    <tr key={branch.branch} className="border-b border-border/70 transition-colors last:border-0 hover:bg-muted/35">
                       <td className="max-w-[220px] truncate px-5 py-3 font-medium" title={branch.branch}>{branchLabel(selected.platform, branch.branchId, branch.branch)}</td>
                       <td className="px-3 py-3"><span className="num">{money(sales)}</span></td>
                       <td className="px-3 py-3"><span className="num text-destructive">{money(cost)}</span></td>
                       <td className="px-3 py-3">
                         <div className="flex items-center gap-2" title={aboveAverage ? "أعلى من متوسط الفروع" : "عند متوسط الفروع أو أقل"}>
-                          <span className="relative h-2 flex-1">
+                          <span className="relative h-2 flex-1 rounded-full bg-muted/70">
                             <span
                               className={cn("absolute inset-y-0 start-0 rounded-full", aboveAverage ? "bg-primary" : "bg-muted-foreground/45")}
                               style={{ width: `${Math.max(3, (rate / maxBranchRate) * 100)}%` }}
@@ -720,14 +709,25 @@ function Dashboard() {
                         </div>
                       </td>
                       {previous ? (
-                        <td
-                          className={cn(
-                            "whitespace-nowrap px-5 py-3 text-xs font-semibold",
-                            change === null || Math.abs(change) < 0.05 ? "text-muted-foreground" : change > 0 ? "text-destructive" : "text-success",
+                        <td className="whitespace-nowrap px-5 py-3">
+                          {change === null ? (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          ) : Math.abs(change) < 0.05 ? (
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                              <Minus className="size-3" />
+                              ثابت
+                            </span>
+                          ) : (
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-[11px] font-semibold",
+                                change > 0 ? "bg-destructive-soft text-destructive" : "bg-success-soft text-success",
+                              )}
+                            >
+                              {change > 0 ? <ArrowUpRight className="size-3" /> : <ArrowDownRight className="size-3" />}
+                              <span className="num">{Math.abs(change).toFixed(1)}</span>
+                            </span>
                           )}
-                        >
-                          {change === null ? "—" : Math.abs(change) < 0.05 ? "=" : (change > 0 ? "▲ " : "▼ ")}
-                          {change !== null && Math.abs(change) >= 0.05 ? <span className="num">{Math.abs(change).toFixed(1)}</span> : null}
                         </td>
                       ) : null}
                     </tr>
@@ -740,9 +740,6 @@ function Dashboard() {
     </div>
   );
 }
-
-/** Platform-cost breakdown colours: the gold accent, then the cool chart tokens; "other" stays neutral. */
-const BREAKDOWN_FILLS = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-4)", "oklch(0.82 0.02 210)"];
 
 const STAT_TONE: Record<NonNullable<StatTile["tone"]>, string> = {
   default: "text-foreground",
@@ -759,31 +756,5 @@ function AttentionStat({ label, value, hint, tone }: { label: string; value: str
       <p className={cn("num mt-1 truncate text-[15px] font-semibold sm:text-[20px]", STAT_TONE[tone])}>{value}</p>
       <p className="mt-0.5 text-[10.5px] leading-4 text-muted-foreground sm:text-[11px]">{hint}</p>
     </Link>
-  );
-}
-
-/** Hover card for one day: sales, the platform's share and that share as a percentage. */
-function DailyTip({ active, payload, salesLabel, costLabel }: { active?: boolean; payload?: { payload: DailyPoint }[]; salesLabel: string; costLabel: string }) {
-  const point = active ? payload?.[0]?.payload : undefined;
-  if (!point) return null;
-  return (
-    <div dir="rtl" className="min-w-40 rounded-xl border border-border bg-popover px-3 py-2 text-[12px] shadow-sm">
-      <p className="num text-muted-foreground">{point.date}</p>
-      <p className="mt-1 flex justify-between gap-4">
-        <span>{salesLabel}</span>
-        <span className="num font-semibold">{money(point.sales)}</span>
-      </p>
-      <p className="flex justify-between gap-4">
-        <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-sm" style={{ background: DAILY_COST_FILL }} />
-          {costLabel}
-        </span>
-        <span className="num font-semibold">{money(point.cost)}</span>
-      </p>
-      <p className="flex justify-between gap-4 text-muted-foreground">
-        <span>النسبة من المبيعات</span>
-        <span className="num">{percent(point.sales ? point.cost / point.sales : 0, 1)}</span>
-      </p>
-    </div>
   );
 }
