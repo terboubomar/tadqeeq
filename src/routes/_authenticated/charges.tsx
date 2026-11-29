@@ -57,11 +57,29 @@ const EVIDENCE_LABELS: Record<MarketplaceChargeLine["evidence"], string> = {
   mixed: "مصادر مختلطة",
 };
 
+const BREAKDOWN_FILLS = ["var(--color-chart-1)", "var(--color-chart-2)", "var(--color-chart-3)", "var(--color-chart-5)"];
+
+/** «بند واحد», «بندان», «3 بنود», «11 بنداً». */
+function lineCount(count: number): string {
+  if (count === 1) return "بند واحد";
+  if (count === 2) return "بندان";
+  if (count >= 3 && count <= 10) return `${count} بنود`;
+  return `${count} بنداً`;
+}
+
 type SourceFocus = { title: string; lines: MarketplaceChargeLine[] };
 
 function MarketplaceChargesPage() {
   const { selected, periods, isLoading } = useSelectedPeriod();
   const [focus, setFocus] = useState<SourceFocus | null>(null);
+  const [openCategories, setOpenCategories] = useState<Set<MarketplaceChargeLine["category"]>>(() => new Set());
+  const toggleCategory = (category: MarketplaceChargeLine["category"]) =>
+    setOpenCategories((current) => {
+      const next = new Set(current);
+      if (next.has(category)) next.delete(category);
+      else next.add(category);
+      return next;
+    });
 
   const cost = useMemo(() => (selected ? platformCostMap(selected) : null), [selected]);
   const allLines = useMemo(() => (selected ? buildMarketplaceChargeMap(selected).lines : []), [selected]);
@@ -85,6 +103,21 @@ function MarketplaceChargesPage() {
     .sort((left, right) => Math.abs(right.amount) - Math.abs(left.amount));
   const maxCategory = Math.max(...categories.map((item) => Math.abs(item.amount)), 1);
   const ofSales = (amount: number) => (sales ? percent(amount / sales, 1) : null);
+  // The split bar: the four largest types plus the rest, as shares of the platform cost.
+  const positive = categories.filter((item) => item.amount > 0);
+  const positiveTotal = positive.reduce((sum, item) => sum + item.amount, 0);
+  const top = positive.slice(0, 4);
+  const restAmount = positive.slice(4).reduce((sum, item) => sum + item.amount, 0);
+  const breakdown = positiveTotal
+    ? [
+        ...top.map((item, index) => ({
+          label: MARKETPLACE_CHARGE_CATEGORY_LABELS[item.category],
+          share: item.amount / positiveTotal,
+          fill: item.category === "unmapped" ? "var(--color-warning)" : BREAKDOWN_FILLS[index]!,
+        })),
+        ...(restAmount > 0.005 ? [{ label: "أخرى", share: restAmount / positiveTotal, fill: "var(--color-ink-muted)" }] : []),
+      ]
+    : [];
 
   return (
     <div className="space-y-5">
@@ -115,6 +148,24 @@ function MarketplaceChargesPage() {
             <p className="num mt-1 text-xl font-bold">{cost.costPerOrder === null ? "—" : sar(cost.costPerOrder)}</p>
           </div>
         </div>
+        {breakdown.length ? (
+          <div className="mt-5">
+            <div role="img" aria-label="توزيع تكلفة المنصة حسب النوع" className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-muted">
+              {breakdown.map((slice) => (
+                <span key={slice.label} title={slice.label} style={{ width: `${slice.share * 100}%`, background: slice.fill }} />
+              ))}
+            </div>
+            <ul className="mt-2.5 flex flex-wrap gap-x-5 gap-y-1.5">
+              {breakdown.map((slice) => (
+                <li key={slice.label} className="flex items-center gap-1.5 text-[12px]">
+                  <span aria-hidden="true" className="size-2.5 rounded-[3px]" style={{ background: slice.fill }} />
+                  <span className="text-muted-foreground">{slice.label}</span>
+                  <span className="num font-semibold">{percent(slice.share, 1)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
         {cost.unmapped.count > 0 ? (
           <Link
             to="/exceptions"
@@ -135,37 +186,45 @@ function MarketplaceChargesPage() {
         ) : null}
       </section>
 
-      <ChartCard title="الرسوم حسب النوع" bodyClassName="p-0">
+      <section aria-labelledby="kashif-types" className="overflow-hidden rounded-xl border border-border bg-card">
+        <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-3 sm:px-5">
+          <h2 id="kashif-types" className="font-display text-[15px] font-bold">
+            الرسوم حسب النوع
+          </h2>
+          <p className="text-[11.5px] text-muted-foreground">اضغط النوع لترى بنوده، و«من أين؟» لترى مصدر الرقم وتوزيعه على الفروع.</p>
+        </header>
         <ul className="divide-y divide-border/60">
           {categories.map((item) => {
             const label = MARKETPLACE_CHARGE_CATEGORY_LABELS[item.category];
             const size = Math.abs(item.amount) / maxCategory;
+            const isOpen = openCategories.has(item.category);
+            const panelId = "kashif-type-" + item.category;
             return (
-              <li key={item.category}>
+              <li key={item.category} className={cn(isOpen && "bg-surface-raised/30")}>
                 <button
                   type="button"
-                  onClick={() => setFocus({ title: label, lines: item.lines })}
-                  className="group block w-full px-5 py-3 text-start transition-colors hover:bg-muted/50"
+                  aria-expanded={isOpen}
+                  aria-controls={panelId}
+                  onClick={() => toggleCategory(item.category)}
+                  className="group grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 px-4 py-3 text-start transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:grid-cols-[16px_minmax(0,1fr)_minmax(120px,220px)_112px_112px] sm:px-5"
                 >
-                  <span className="flex items-baseline justify-between gap-3">
-                    <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold">
-                      {label}
-                      {item.category === "unmapped" ? (
-                        <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10.5px] font-medium text-warning">غير مصنف</span>
-                      ) : null}
-                    </span>
-                    <span className="flex shrink-0 items-baseline gap-3">
-                      {ofSales(item.amount) ? (
-                        <span className="hidden text-[11.5px] text-muted-foreground sm:inline">
-                          <span className="num">{ofSales(item.amount)}</span> من المبيعات
-                        </span>
-                      ) : null}
-                      <span className="num text-[14px] font-bold">{money(item.amount)}</span>
-                      <ChevronLeft className="size-4 self-center text-muted-foreground transition-transform group-hover:-translate-x-0.5" />
-                    </span>
+                  <ChevronLeft
+                    aria-hidden="true"
+                    className={cn(
+                      "size-4 text-muted-foreground transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none",
+                      isOpen && "-rotate-90",
+                    )}
+                  />
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13.5px] font-semibold">
+                    {label}
+                    <span className="text-[11.5px] font-normal text-muted-foreground">{lineCount(item.lines.length)}</span>
+                    {item.category === "unmapped" ? (
+                      <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10.5px] font-medium text-warning">غير مصنف</span>
+                    ) : null}
                   </span>
-                  <span className="mt-2 flex items-center gap-3">
-                    <span className="block h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <span className="num text-end text-[14px] font-bold sm:order-last">{money(item.amount)}</span>
+                  <span className="col-span-2 col-start-2 flex items-center gap-3 sm:col-span-1 sm:col-start-auto">
+                    <span className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                       <span
                         className="block h-full rounded-full"
                         style={{
@@ -174,28 +233,52 @@ function MarketplaceChargesPage() {
                         }}
                       />
                     </span>
-                    <span className="num w-12 shrink-0 text-end text-[11.5px] text-muted-foreground">
-                      {cost.total ? percent(item.amount / cost.total, 1) : ""}
-                    </span>
+                    {ofSales(item.amount) ? (
+                      <span className="whitespace-nowrap text-[11.5px] text-muted-foreground sm:hidden">
+                        <span className="num">{ofSales(item.amount)}</span> من المبيعات
+                      </span>
+                    ) : null}
                   </span>
-                  {ofSales(item.amount) ? (
-                    <span className="mt-1 block text-[11px] text-muted-foreground sm:hidden">
-                      <span className="num">{ofSales(item.amount)}</span> من المبيعات
-                    </span>
-                  ) : null}
+                  <span className="hidden whitespace-nowrap text-end text-[11.5px] text-muted-foreground sm:block">
+                    {ofSales(item.amount) ? (
+                      <>
+                        <span className="num">{ofSales(item.amount)}</span> من المبيعات
+                      </>
+                    ) : null}
+                  </span>
                 </button>
+                {isOpen ? (
+                  <div id={panelId}>
+                    <ChargeList lines={item.lines} sales={sales} onOpen={(line) => setFocus({ title: line.label, lines: [line] })} nested />
+                    {item.lines.length > 1 ? (
+                      <div className="border-t border-border/60 px-4 py-2.5 sm:ps-12">
+                        <button
+                          type="button"
+                          onClick={() => setFocus({ title: label, lines: item.lines })}
+                          className="text-[12px] font-semibold text-primary-text underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          مصادر «{label}» وتوزيعه على الفروع
+                        </button>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </li>
             );
           })}
         </ul>
-        <p className="border-t border-border/70 px-5 py-2.5 text-[11.5px] text-muted-foreground">
-          اضغط أي نوع لترى من أين نأخذ أرقامه وتوزيعه على الفروع. النسبة يساراً من إجمالي تكلفة المنصة.
-        </p>
-      </ChartCard>
-
-      <ChartCard title="كل البنود" bodyClassName="p-0">
-        <ChargeList lines={cost.lines} sales={sales} onOpen={(line) => setFocus({ title: line.label, lines: [line] })} />
-      </ChartCard>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 border-t border-border bg-surface-raised/40 px-4 py-3 font-bold sm:px-5">
+          <span className="text-[13.5px]">
+            تكلفة المنصة
+            {cost.costPct !== null ? (
+              <span className="ms-2 text-[12px] font-medium text-muted-foreground">
+                <span className="num">{percent(cost.costPct, 1)}</span> من المبيعات
+              </span>
+            ) : null}
+          </span>
+          <span className="num text-[14px]">{money(cost.total)}</span>
+        </div>
+      </section>
 
       {cost.merchantFunded.length ? (
         <ChartCard title={MERCHANT_FUNDED_DISCOUNTS_LABEL_AR} bodyClassName="p-0">
@@ -439,15 +522,18 @@ function ChargeList({
   lines,
   sales,
   onOpen,
+  nested = false,
 }: {
   lines: MarketplaceChargeLine[];
   sales: number | null;
   onOpen: (line: MarketplaceChargeLine) => void;
+  /** Inside an open type: indented under its name, and the type itself is not repeated. */
+  nested?: boolean;
 }) {
   return (
-    <ul className="divide-y divide-border/60">
+    <ul className={cn("divide-y divide-border/60", nested && "border-t border-border/60")}>
       {lines.map((line) => (
-        <li key={line.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3">
+        <li key={line.id} className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3", nested && "px-4 py-2.5 sm:ps-12")}>
           <div className="min-w-0 basis-full sm:basis-auto sm:flex-1">
             <p className="flex flex-wrap items-center gap-1.5 text-[13.5px] font-medium">
               {cleanLabel(line.label)}
@@ -455,7 +541,7 @@ function ChargeList({
                 <span className="rounded-full bg-warning/10 px-2 py-0.5 text-[10.5px] font-medium text-warning">غير مصنف</span>
               ) : null}
             </p>
-            <p className="mt-0.5 text-[11.5px] text-muted-foreground">{MARKETPLACE_CHARGE_CATEGORY_LABELS[line.category]}</p>
+            {nested ? null : <p className="mt-0.5 text-[11.5px] text-muted-foreground">{MARKETPLACE_CHARGE_CATEGORY_LABELS[line.category]}</p>}
           </div>
           <div className="flex flex-1 flex-col items-start sm:flex-none sm:items-end">
             <span className="num text-[13.5px] font-semibold">{money(line.amount)}</span>
@@ -464,7 +550,7 @@ function ChargeList({
           <button
             type="button"
             onClick={() => onOpen(line)}
-            className="shrink-0 rounded-full border border-border px-3 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            className="shrink-0 rounded-full border border-border bg-card px-3 py-1 text-[12px] font-medium text-primary-text transition-colors hover:border-primary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             من أين؟
           </button>
