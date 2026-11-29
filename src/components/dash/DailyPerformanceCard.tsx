@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
 import { Segmented } from "@/components/dash/DashKit";
 import { count, money, percent, sar, short } from "@/lib/format";
@@ -42,6 +42,7 @@ export function DailyPerformanceCard({
 }) {
   const [mode, setMode] = useState<"bars" | "area">("bars");
   const uid = useId().replace(/:/g, "");
+  const dailyAvg = dayCount > 0 ? salesTotal / dayCount : 0;
 
   return (
     <section className={cn("panel flex flex-col overflow-hidden", className)}>
@@ -83,6 +84,15 @@ export function DailyPerformanceCard({
                   width={44}
                 />
                 <Tooltip content={<DailyTip salesLabel={salesLabel} costLabel={costLabel} />} cursor={{ fill: "var(--color-muted)", fillOpacity: 0.55 }} />
+                {dailyAvg > 0 ? (
+                  <ReferenceLine
+                    y={dailyAvg}
+                    stroke="var(--color-muted-foreground)"
+                    strokeDasharray="4 4"
+                    strokeOpacity={0.65}
+                    strokeWidth={1}
+                  />
+                ) : null}
                 <Bar dataKey="cost" stackId="day" fill={DAILY_COST_FILL} stroke="var(--color-card)" strokeWidth={1} maxBarSize={22} isAnimationActive={false} />
                 <Bar
                   dataKey="rest"
@@ -123,6 +133,15 @@ export function DailyPerformanceCard({
                   width={44}
                 />
                 <Tooltip content={<DailyTip salesLabel={salesLabel} costLabel={costLabel} />} cursor={{ stroke: "var(--color-border)" }} />
+                {dailyAvg > 0 ? (
+                  <ReferenceLine
+                    y={dailyAvg}
+                    stroke="var(--color-muted-foreground)"
+                    strokeDasharray="4 4"
+                    strokeOpacity={0.65}
+                    strokeWidth={1}
+                  />
+                ) : null}
                 <Area
                   type="monotone"
                   dataKey="sales"
@@ -157,6 +176,12 @@ export function DailyPerformanceCard({
             <span className="size-2.5 rounded-[3px]" style={{ background: mode === "bars" ? DAILY_REST_FILL : "var(--color-chart-2)" }} />
             {mode === "bars" ? `باقي ${salesLabel}` : salesLabel}
           </span>
+          {dailyAvg > 0 ? (
+            <span className="flex items-center gap-1.5">
+              <span className="w-3.5 border-t border-dashed border-muted-foreground/80" />
+              المتوسط اليومي
+            </span>
+          ) : null}
         </div>
 
         <table className="sr-only">

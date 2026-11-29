@@ -443,6 +443,8 @@ function Dashboard() {
       icon: ShoppingBag,
       tone: "gold",
       spark: daily.map((d) => d.sales),
+      sparkLabels: daily.map((d) => d.date),
+      sparkFormat: (v) => sar(v),
       sparkColor: "var(--color-primary)",
     },
     {
@@ -452,6 +454,8 @@ function Dashboard() {
       icon: Receipt,
       tone: "negative",
       spark: daily.map((d) => d.cost),
+      sparkLabels: daily.map((d) => d.date),
+      sparkFormat: (v) => sar(v),
       sparkColor: "var(--color-destructive)",
     },
     {
@@ -472,6 +476,8 @@ function Dashboard() {
             }
           : undefined,
       spark: costTrend.length >= 2 ? costTrend.map((p) => p.value) : undefined,
+      sparkLabels: costTrend.length >= 2 ? costTrend.map((p) => p.label) : undefined,
+      sparkFormat: (v) => percent(v, 1),
       sparkColor: "var(--color-chart-2)",
     },
     {
@@ -481,6 +487,8 @@ function Dashboard() {
       icon: ShoppingCart,
       tone: "default",
       spark: days.map((d) => d.orders),
+      sparkLabels: daily.map((d) => d.date),
+      sparkFormat: (v) => `${count(v)} طلب`,
       sparkColor: "var(--color-chart-3)",
     },
   ];
@@ -571,14 +579,24 @@ function Dashboard() {
       {can("exceptions.read") ? (
         <section aria-labelledby="attention" className="panel overflow-hidden">
           <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-3.5">
-            <h2 id="attention" className="text-[14px] font-bold">
-              يحتاج انتباهك
-              {aboveAverageCount ? (
-                <span className="ms-2 text-[12px] font-normal text-muted-foreground">
-                  · <span className="num">{count(aboveAverageCount)}</span> فروع فوق متوسط التكلفة
-                </span>
-              ) : null}
-            </h2>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <span
+                className={cn(
+                  "grid size-7 shrink-0 place-items-center rounded-lg",
+                  exceptionSummary.openCount > 0 ? "bg-destructive-soft text-destructive" : "bg-success-soft text-success",
+                )}
+              >
+                {exceptionSummary.openCount > 0 ? <AlertTriangle className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
+              </span>
+              <h2 id="attention" className="truncate text-[14px] font-bold">
+                يحتاج انتباهك
+                {aboveAverageCount ? (
+                  <span className="ms-2 text-[12px] font-normal text-muted-foreground">
+                    · <span className="num">{count(aboveAverageCount)}</span> فروع فوق المتوسط
+                  </span>
+                ) : null}
+              </h2>
+            </div>
             <Link to="/exceptions" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
               {PRODUCTS.radar.name} · الاستثناءات <ChevronLeft className="size-3.5" />
             </Link>
@@ -657,9 +675,15 @@ function Dashboard() {
       <ChartCard
         title={isHunger ? "أعلى الفروع عمولةً" : isJahez ? "أعلى الفروع تكلفة فاتورة" : "أعلى الفروع تكلفة منصة"}
         action={
-          <Link to="/branches" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
-            كل الفروع <ChevronLeft className="size-3.5" />
-          </Link>
+          <div className="flex items-center gap-3">
+            <span className="hidden items-center gap-1.5 text-[11px] text-muted-foreground sm:inline-flex">
+              <span className="inline-block h-3 w-0.5 rounded-full bg-foreground/70" />
+              متوسط الفروع <span className="num font-medium text-foreground">{percent(branchAverageRate, 1)}</span>
+            </span>
+            <Link to="/branches" className="flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground">
+              كل الفروع <ChevronLeft className="size-3.5" />
+            </Link>
+          </div>
         }
         bodyClassName="p-0"
       >
@@ -680,7 +704,7 @@ function Dashboard() {
                 </tr>
               </thead>
               <tbody>
-                {topBranches.map((branch) => {
+                {topBranches.map((branch, index) => {
                   const cost = branchCost(branch);
                   const sales = branchSales(branch);
                   const rate = branchRate(branch);
@@ -689,7 +713,21 @@ function Dashboard() {
                   const change = before === null ? null : (rate - before) * 100;
                   return (
                     <tr key={branch.branch} className="border-b border-border/70 transition-colors last:border-0 hover:bg-muted/35">
-                      <td className="max-w-[220px] truncate px-5 py-3 font-medium" title={branch.branch}>{branchLabel(selected.platform, branch.branchId, branch.branch)}</td>
+                      <td className="max-w-[240px] px-5 py-3">
+                        <div className="flex items-center gap-2.5">
+                          <span
+                            className={cn(
+                              "num grid size-5 shrink-0 place-items-center rounded-md text-[11px] font-semibold",
+                              index < 3 ? "bg-secondary text-primary-text" : "bg-muted text-muted-foreground",
+                            )}
+                          >
+                            {index + 1}
+                          </span>
+                          <span className="truncate font-medium" title={branch.branch}>
+                            {branchLabel(selected.platform, branch.branchId, branch.branch)}
+                          </span>
+                        </div>
+                      </td>
                       <td className="px-3 py-3"><span className="num">{money(sales)}</span></td>
                       <td className="px-3 py-3"><span className="num text-destructive">{money(cost)}</span></td>
                       <td className="px-3 py-3">
