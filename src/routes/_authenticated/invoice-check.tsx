@@ -205,7 +205,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
             </div>)}
           </dl>
         ) : null}
-        <div role="group" aria-label="تصفية البنود" className="flex flex-wrap gap-1 border-y border-border bg-muted/30 px-2 py-2" data-noprint>
+        <div role="group" aria-label="تصفية البنود" className="flex w-fit flex-wrap gap-1 rounded-lg bg-muted/40 p-1" data-noprint>
           <Button variant={view === "all" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "all"} onClick={() => setView("all")}>كل البنود</Button>
           <Button variant={view === "flagged" ? "secondary" : "ghost"} size="sm" aria-pressed={view === "flagged"} onClick={() => setView("flagged")}>غير المطابقة (<span className="num">{flaggedCount}</span>)</Button>
         </div>
