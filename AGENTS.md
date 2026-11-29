@@ -39,3 +39,28 @@ Tadqeeq is a production-critical product. It is not an MVP. Preserve existing be
 ## Market consultant
 
 - Before product, pricing, positioning, sales or roadmap decisions, consult the `consultant` skill (`.claude/skills/consultant`), which starts by checking the latest Saudi delivery-aggregator news; why: Tadqeeq's decisions follow the Saudi market.
+
+## Stack and runtime
+
+- All installed skills (`.agents/skills`, `.claude/skills`, and Lovable skills) must operate within Tadqeeq's exact stack: TanStack Start v1 (React 19, SSR) targeting Cloudflare Workers (`workerd`), Tailwind CSS v4 (`src/styles.css` OKLCH tokens, no `tailwind.config.js`), shadcn/ui, TypeScript (strict), and Bun.
+- Use `bun` for package management and `bun test` for running tests (never `npm`, `yarn`, `pnpm`, or `vitest`); why: lockfile and test runner are Bun-native.
+- Keep server code `workerd`-compatible: app-internal server logic uses `createServerFn` in `src/lib/*.functions.ts` delegating to `src/lib/*.server.ts`; external webhooks, cron, and public callbacks live under `src/routes/api/public/*`. Never use Supabase Edge Functions or Node-only APIs in SSR/server bundles.
+- Database migrations live in `drizzle/migrations/NNNN_*.sql` with `meta/_journal.json`, a SHA-256 entry in `meta/checksums.json`, and a PGlite test; never edit an already-applied migration — fix forward.
+- Preserve Arabic-first RTL layout (`dir="rtl"`), Gregorian `DD/MM/YYYY` Latin-digit dates, «ر.س» currency, `.num` LTR tabular figures, and Tadqeeq's font stack (`IBM Plex Sans Arabic`, `Noto Kufi Arabic`, `IBM Plex Mono`). Never hardcode raw hex colors or generic Tailwind color utilities in components.
+
+## Accounting integrations
+
+- Supported accounting integrations (Zoho Books, QuickBooks, Qoyod, Daftra, Odoo) live in `src/lib/integrations/` (`connections.functions.ts`, `connections.server.ts`, per-provider `*.ts` / `*.server.ts`).
+- OAuth flows (Zoho Books, QuickBooks) must use signed state and the exact redirect URI `https://tadqeeq.app/integrations`.
+- All integration credentials and tokens must be sealed at rest with AES-256-GCM via `src/lib/integrations/secret-box.server.ts` (`INTEGRATIONS_ENCRYPTION_KEY`); never store plaintext tokens, log credentials, or expose secrets to client bundles.
+- Shared financial figures (platform cost %, sales ex-VAT, platform charges) must come from `src/lib/reporting-metrics.ts` and `src/lib/platform-cost-map.ts`; never recompute money or accounting formulas in UI components or integration mappers without explicit owner approval.
+
+## Security and access control
+
+- Every public database table must have RLS enabled with explicit policies; client roles hold no `TRUNCATE`, `REFERENCES`, or `TRIGGER` privileges, and `anon` may only read `subscription_plans`.
+- Every authenticated server function must start with `requireServerUser` or `requireWorkspacePermission` (`src/lib/server-auth.server.ts`) and enforce `assertBranchAccess` for branch-restricted users; never trust client-supplied workspace or branch IDs.
+- Privileged admin clients bypass RLS and must only be imported dynamically inside server handlers after verifying the caller's role through user-scoped queries.
+- Public routes under `src/routes/api/public/*` bypass site auth and must verify every caller inside the handler (e.g., Telegram webhook secret header, `LOVABLE_CRON_SECRET`, or short-lived signed evidence download tokens).
+- Ops routes (`/ops`) require `ops_staff` and `aal2`; AI/MCP OAuth clients require approved links (`assistant_link_approvals`) and inherit the user's exact workspace and branch permissions.
+- Telegram branch evidence links are written only by the privileged webhook handler; media is stored by reference only and streamed on demand after workspace and branch authorization.
+- Never commit secrets or `.env` values to the repository, and never leak client restaurant names, figures, or invoice data into searches, logs, or public content.
