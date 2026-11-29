@@ -9,3 +9,4 @@
 - [x] Rework مُطابِق's hierarchy after owner feedback: two-level financial summary, ledger-local filters, separate invoice details, and desktop/mobile layout rules. Lint, 14 focused tests, and preview build pass; actual page review remains blocked by account-access loading.
 - [ ] Complete real-data review of the remaining client app; blocked by preview session returning to sign-in before client pages open.
 - [ ] Verify signed-in client flows, desktop/mobile layouts, and the full required quality gate before requesting PR review; blocked by signed-in access, five server-auth module export failures in the full Bun suite, and unavailable remote CI/PR verification. Do not deploy or merge.
+- [x] Revert مُطابِق and كاشِف to their pre-polish presentation at the request of the owner; shared recoverable-load components left in place. Typecheck, changed-file lint, 10 focused tests, and preview build pass.
