@@ -60,7 +60,12 @@ mock.module("./server-auth.server", () => ({
     globalBranchAccess: true,
     allowedBranchIds: [],
   }),
-  assertBranchAccess: () => undefined,
+  // Bun's mock.module applies to the whole test run, so other files can get this fake: it must refuse a branch
+  // the way the real check does (telegram-evidence-media.test.ts depends on that).
+  assertBranchAccess: (context: { globalBranchAccess: boolean; allowedBranchIds: string[] }, branchId: string | null | undefined) => {
+    if (context.globalBranchAccess) return;
+    if (!branchId || !context.allowedBranchIds.includes(branchId)) throw new Error("ليس لديك صلاحية الوصول إلى هذا الفرع.");
+  },
 }));
 
 const { createTelegramBranchConnectionOnServer } = await import("./compensation-evidence.server");
