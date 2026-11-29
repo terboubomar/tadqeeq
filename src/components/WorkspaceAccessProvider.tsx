@@ -44,7 +44,7 @@ export function WorkspaceAccessProvider({ children }: { children: ReactNode }) {
 
   if (query.isLoading || codeStep) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background" dir="rtl">
+      <div role="status" aria-busy="true" className="grid min-h-[100dvh] place-items-center bg-background" dir="rtl">
         <p className="text-sm text-muted-foreground">جارٍ تحميل صلاحيات الحساب…</p>
       </div>
     );
@@ -52,14 +52,19 @@ export function WorkspaceAccessProvider({ children }: { children: ReactNode }) {
 
   if (query.error || !value) {
     return (
-      <div className="grid min-h-screen place-items-center bg-background px-4" dir="rtl">
+      <div className="grid min-h-[100dvh] place-items-center bg-background px-4" dir="rtl">
         <div className="panel max-w-md p-7 text-center">
-          <h1 className="text-lg font-bold">لا يوجد حساب Tadqeeq نشط</h1>
+          <h1 className="text-lg font-bold">{query.error ? "تعذّر فتح مساحة العمل" : "لا يوجد حساب Tadqeeq نشط"}</h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             {query.error instanceof Error
               ? query.error.message
               : "لا توجد مساحة عمل نشطة مرتبطة بهذا المستخدم."}
           </p>
+          {query.error ? (
+            <Button className="mt-5 me-2" disabled={query.isFetching} onClick={() => void query.refetch()}>
+              إعادة المحاولة
+            </Button>
+          ) : null}
           <Button
             className="mt-5"
             variant="outline"

@@ -64,3 +64,4 @@ Tadqeeq is a production-critical product. It is not an MVP. Preserve existing be
 - Ops routes (`/ops`) require `ops_staff` and `aal2`; AI/MCP OAuth clients require approved links (`assistant_link_approvals`) and inherit the user's exact workspace and branch permissions.
 - Telegram branch evidence links are written only by the privileged webhook handler; media is stored by reference only and streamed on demand after workspace and branch authorization.
 - Never commit secrets or `.env` values to the repository, and never leak client restaurant names, figures, or invoice data into searches, logs, or public content.
+- Keep period-request presentation states in the browser-safe period-view-state helper and shared workspace feedback components; why: failed requests must not masquerade as empty workspaces or alter financial data.

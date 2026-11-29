@@ -29,11 +29,17 @@ import { useSelectedPeriod } from "@/lib/use-period";
 import { platformCostMap, previousPeriod } from "@/lib/platform-cost-map";
 import { MERCHANT_FUNDED_DISCOUNTS_LABEL_AR, periodPlatformCharges, platformCostPct, salesExVat } from "@/lib/reporting-metrics";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { PeriodLoadError, PeriodPageSkeleton } from "@/components/workspace/PeriodFeedback";
 
 export const Route = createFileRoute("/_authenticated/charges")({
   head: () => ({
     meta: [
       { title: productPageTitle("kashif") },
+      { property: "og:title", content: productPageTitle("kashif") },
+      { property: "og:description", content: "أين يذهب كل ريال تخصمه منصات التوصيل: تكلفة المنصة حسب النوع والبند، ونسبتها من المبيعات." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         name: "description",
         content:
@@ -57,18 +63,19 @@ const EVIDENCE_LABELS: Record<MarketplaceChargeLine["evidence"], string> = {
   mixed: "مصادر مختلطة",
 };
 
-type SourceFocus = { title: string; lines: MarketplaceChargeLine[] };
+type SourceFocus = { title: string; lines: MarketplaceChargeLine[]; period: StoredPeriod };
 
 function MarketplaceChargesPage() {
-  const { selected, periods, isLoading } = useSelectedPeriod();
+  const { selected, periods, isLoading, error } = useSelectedPeriod();
   const [focus, setFocus] = useState<SourceFocus | null>(null);
 
   const cost = useMemo(() => (selected ? platformCostMap(selected) : null), [selected]);
   const allLines = useMemo(() => (selected ? buildMarketplaceChargeMap(selected).lines : []), [selected]);
 
   if (isLoading) {
-    return <p className="py-20 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>;
+    return <PeriodPageSkeleton />;
   }
+  if (error && !selected) return <PeriodLoadError />;
   if (!selected || !cost) {
     return <EmptyState title="لا توجد فترة تدقيق" body="ارفع بيانات منصة أولاً حتى يبني «كاشِف» خريطة الرسوم." />;
   }
@@ -94,11 +101,11 @@ function MarketplaceChargesPage() {
         subtitle={selected.label + " · أين يذهب كل ريال تخصمه المنصة"}
       />
 
-      <section className="rounded-2xl border border-border bg-card p-5 sm:p-6">
+      <section className="rounded-xl border border-border bg-card p-5 sm:p-6">
         <div className="grid grid-cols-2 gap-x-5 gap-y-4 sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-end">
           <div className="col-span-2 sm:col-span-1">
             <p className="text-[12.5px] text-muted-foreground">تكلفة المنصة بدون الضريبة</p>
-            <p className="num mt-1 text-[2rem] font-bold leading-tight text-primary-text">{sar(cost.total)}</p>
+            <p className="num mt-1 max-w-full break-words text-[2rem] font-semibold leading-normal text-primary-text">{sar(cost.total)}</p>
             {deltaPoints !== null && previous ? (
               <p className={cn("mt-1 text-[12.5px] font-medium", Math.abs(deltaPoints) < 0.05 ? "text-muted-foreground" : deltaPoints > 0 ? "text-destructive" : "text-success")}>
                 {Math.abs(deltaPoints) < 0.05 ? "مثل" : deltaPoints > 0 ? "أعلى بـ" : "أقل بـ"}{" "}
@@ -142,12 +149,13 @@ function MarketplaceChargesPage() {
             const size = Math.abs(item.amount) / maxCategory;
             return (
               <li key={item.category}>
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
-                  onClick={() => setFocus({ title: label, lines: item.lines })}
-                  className="group block w-full px-5 py-3 text-start transition-colors hover:bg-muted/50"
+                  onClick={() => setFocus({ title: label, lines: item.lines, period: selected })}
+                  className="group block h-auto w-full whitespace-normal rounded-none px-4 py-3 text-start hover:bg-muted/50 sm:px-5"
                 >
-                  <span className="flex items-baseline justify-between gap-3">
+                  <span className="flex flex-wrap items-baseline justify-between gap-3">
                     <span className="flex min-w-0 items-center gap-1.5 text-[13.5px] font-semibold">
                       {label}
                       {item.category === "unmapped" ? (
@@ -183,7 +191,7 @@ function MarketplaceChargesPage() {
                       <span className="num">{ofSales(item.amount)}</span> من المبيعات
                     </span>
                   ) : null}
-                </button>
+                </Button>
               </li>
             );
           })}
@@ -194,7 +202,7 @@ function MarketplaceChargesPage() {
       </ChartCard>
 
       <ChartCard title="كل البنود" bodyClassName="p-0">
-        <ChargeList lines={cost.lines} sales={sales} onOpen={(line) => setFocus({ title: line.label, lines: [line] })} />
+        <ChargeList lines={cost.lines} sales={sales} onOpen={(line) => setFocus({ title: line.label, lines: [line], period: selected })} />
       </ChartCard>
 
       {cost.merchantFunded.length ? (
@@ -202,7 +210,7 @@ function MarketplaceChargesPage() {
           <p className="border-b border-border/70 px-5 py-2.5 text-[11.5px] leading-5 text-muted-foreground">
             خصومات موّلتها أنت لعملائك، وليست رسوماً تأخذها المنصة؛ لذلك لا تدخل في تكلفة المنصة.
           </p>
-          <ChargeList lines={cost.merchantFunded} sales={sales} onOpen={(line) => setFocus({ title: line.label, lines: [line] })} />
+          <ChargeList lines={cost.merchantFunded} sales={sales} onOpen={(line) => setFocus({ title: line.label, lines: [line], period: selected })} />
         </ChartCard>
       ) : null}
 
@@ -213,12 +221,12 @@ function MarketplaceChargesPage() {
             <ChevronLeft className="size-4 text-muted-foreground transition-transform group-open:-rotate-90" />
           </summary>
           <div className="border-t border-border/70">
-            <ChargeList lines={cost.other} sales={null} onOpen={(line) => setFocus({ title: line.label, lines: [line] })} />
+            <ChargeList lines={cost.other} sales={null} onOpen={(line) => setFocus({ title: line.label, lines: [line], period: selected })} />
           </div>
         </details>
       ) : null}
 
-      <SourceSheet focus={focus} period={selected} allLines={allLines} onClose={() => setFocus(null)} />
+      <SourceSheet focus={focus?.period === selected ? focus : null} period={selected} allLines={allLines} onClose={() => setFocus(null)} />
     </div>
   );
 }
@@ -294,7 +302,7 @@ function SourceCard({
           <FileSpreadsheet className="mt-0.5 size-4 shrink-0 text-primary-text" />
           <div className="min-w-0">
             <dt className="text-[11.5px] text-muted-foreground">الملف</dt>
-            <dd className="font-medium">{source.file}</dd>
+            <dd className="break-all font-medium">{source.file}</dd>
             {source.sheet ? (
               <dd className="mt-0.5 text-[12px] text-muted-foreground">
                 الورقة: <span className="num font-medium text-foreground" dir="ltr">{source.sheet}</span>
@@ -309,7 +317,7 @@ function SourceCard({
               <dt className="text-[11.5px] text-muted-foreground">{source.columns.length > 1 ? "الأعمدة" : "العمود"}</dt>
               <dd className="mt-1 flex flex-wrap gap-1.5">
                 {source.columns.map((column) => (
-                  <code key={column} dir="ltr" className="rounded-md border border-border bg-surface-raised px-2 py-0.5 font-mono text-[11.5px]">
+                  <code key={column} dir="ltr" className="max-w-full break-all rounded-md border border-border bg-surface-raised px-2 py-0.5 font-mono text-[11.5px]">
                     {column}
                   </code>
                 ))}
@@ -461,13 +469,15 @@ function ChargeList({
             <span className="num text-[13.5px] font-semibold">{money(line.amount)}</span>
             {sales ? <span className="text-[11px] text-muted-foreground"><span className="num">{percent(line.amount / sales, 1)}</span> من المبيعات</span> : null}
           </div>
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
             onClick={() => onOpen(line)}
-            className="shrink-0 rounded-full border border-border px-3 py-1 text-[12px] font-medium text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground"
+            className="shrink-0 text-muted-foreground hover:text-foreground"
           >
             من أين؟
-          </button>
+          </Button>
         </li>
       ))}
     </ul>

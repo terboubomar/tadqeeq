@@ -7,6 +7,8 @@ import { useState } from "react";
 import { EmptyState } from "@/components/AppShell";
 import { Callout, Segmented, SegmentBar } from "@/components/dash/DashKit";
 import { PlatformName } from "@/components/brand/PlatformLogo";
+import { PeriodLoadError, PeriodPageSkeleton } from "@/components/workspace/PeriodFeedback";
+import { Button } from "@/components/ui/button";
 import { ActionBar, ActionDivider, NumberTiles, PageHeader, Section } from "@/components/workspace/PageKit";
 import { arabicDate, money, percent, sar } from "@/lib/format";
 import { BALANCE_DIRECTION_AR, balanceDirection, statementFormula } from "@/lib/statement-of-account";
@@ -35,6 +37,8 @@ export const Route = createFileRoute("/_authenticated/invoice-check")({
         content: "قارن كل بند محتسب من بيانات الطلبات بالمبلغ الذي طالبت به المنصة.",
       },
       { property: "og:title", content: productPageTitle("mutabiq") },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         property: "og:description",
         content: "قارن كل بند محتسب من بيانات الطلبات بالمبلغ الذي طالبت به المنصة.",
@@ -60,11 +64,12 @@ function ledgerResult(check: LedgerCheck): { label: string; tone: keyof typeof R
 }
 
 function InvoiceCheck() {
-  const { selected, isLoading } = useSelectedPeriod();
+  const { selected, isLoading, error } = useSelectedPeriod();
 
   if (isLoading) {
-    return <p className="py-20 text-center text-sm text-muted-foreground">جارٍ التحميل…</p>;
+    return <PeriodPageSkeleton />;
   }
+  if (error && !selected) return <PeriodLoadError />;
   if (!selected) {
     return <EmptyState title="لا توجد فترات محفوظة" body="ارفع ملفات الفترة لبدء المطابقة." />;
   }
@@ -121,18 +126,18 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
           ]}
         />
         <ActionDivider />
-        <Link to="/exceptions" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] hover:bg-muted">
+        <Button asChild variant="ghost" size="sm"><Link to="/exceptions">
           <ShieldAlert className="size-4 text-primary-text" />
           <span>{"الاستثناءات في «" + PRODUCTS.radar.name + "»"}</span>
-        </Link>
-        <Link to="/history" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] hover:bg-muted">
+        </Link></Button>
+        <Button asChild variant="ghost" size="sm"><Link to="/history">
           <History className="size-4 text-primary-text" />
           الفترات السابقة
-        </Link>
-        <Link to="/import" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] hover:bg-muted">
+        </Link></Button>
+        <Button asChild variant="ghost" size="sm"><Link to="/import">
           <Upload className="size-4 text-primary-text" />
           رفع فترة
-        </Link>
+        </Link></Button>
       </ActionBar>
 
       {!hasOfficialControl ? (
@@ -271,8 +276,8 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
             <thead>
               <tr className="text-[11.5px] text-muted-foreground">
                 <th className="border-b border-border px-4 py-2.5 text-start font-semibold">البند</th>
-                <th className="w-[150px] border-b border-border px-4 py-2.5 text-start font-semibold">المحتسب</th>
-                <th className="w-[150px] border-b border-border px-4 py-2.5 text-start font-semibold">الفاتورة</th>
+                <th scope="col" className="w-[150px] border-b border-border px-4 py-2.5 text-end font-semibold">المحتسب</th>
+                <th scope="col" className="w-[150px] border-b border-border px-4 py-2.5 text-end font-semibold">الفاتورة</th>
                 <th className="w-[210px] border-b border-border px-4 py-2.5 text-start font-semibold">النتيجة</th>
               </tr>
             </thead>
@@ -300,10 +305,10 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
                         </details>
                       ) : null}
                     </td>
-                    <td className="whitespace-nowrap border-b border-border/60 px-4 py-3">
+                    <td className="whitespace-nowrap border-b border-border/60 px-4 py-3 text-end">
                       <span className="num">{check.evidence === "invoice_only" ? "—" : money(check.computed)}</span>
                     </td>
-                    <td className="whitespace-nowrap border-b border-border/60 px-4 py-3">
+                    <td className="whitespace-nowrap border-b border-border/60 px-4 py-3 text-end">
                       {check.invoiced === undefined ? (
                         <span className="text-xs text-muted-foreground">لم يُقرأ</span>
                       ) : (

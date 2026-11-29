@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 
 import { NAV_ICONS } from "@/lib/nav-icons";
 import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { useId } from "react";
 
 /**
  * The app's page building blocks (the platform redesign): page header with breadcrumb, action bar, number tiles,
@@ -39,26 +41,26 @@ export function PageHeader({
             <span key={crumb.label} className="flex items-center gap-1.5">
               {index > 0 ? <span aria-hidden="true">›</span> : null}
               {crumb.to ? (
-                <Link to={crumb.to} className="hover:text-foreground">
+                <Link to={crumb.to} className="rounded-sm hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   {crumb.label}
                 </Link>
               ) : (
-                <span className={index === crumbs.length - 1 ? "text-foreground" : undefined}>{crumb.label}</span>
+                <span aria-current={index === crumbs.length - 1 ? "page" : undefined} className={index === crumbs.length - 1 ? "text-foreground" : undefined}>{crumb.label}</span>
               )}
             </span>
           ))}
         </nav>
       ) : null}
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="flex min-w-0 items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           {Icon ? (
             <span aria-hidden="true" className="mt-1 grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary-text">
               <Icon strokeWidth={1.75} className="size-5" />
             </span>
           ) : null}
           <div className="min-w-0">
-            <h1 className="font-display text-[1.6rem] font-extrabold leading-[1.5]">{title}</h1>
-            {subtitle ? <div className="mt-0.5 text-[13px] text-muted-foreground">{subtitle}</div> : null}
+            <h1 className="break-words font-display text-[1.5rem] font-bold leading-[1.5]">{title}</h1>
+            {subtitle ? <div className="mt-1 break-words text-[13px] leading-6 text-muted-foreground">{subtitle}</div> : null}
           </div>
         </div>
         {aside}
@@ -116,13 +118,13 @@ export function NumberTiles({ items, className }: { items: NumberTile[]; classNa
               {item.label}
               {item.icon ? <item.icon className="size-4 shrink-0 opacity-80" /> : null}
             </span>
-            <span className={cn("num block truncate text-right text-[16px] font-semibold leading-7 tracking-[-0.01em] sm:text-[24px] sm:leading-8", tone.value)}>{item.value}</span>
+            <span className={cn("num block break-words text-right text-[16px] font-semibold leading-7 sm:text-[22px] sm:leading-8", tone.value)}>{item.value}</span>
             {item.hint ? <span className={cn("block text-[11.5px] leading-5", tone.label)}>{item.hint}</span> : null}
           </>
         );
         const classes = cn("flex min-h-[92px] min-w-0 flex-col justify-between gap-1 rounded-xl border p-3 sm:min-h-[104px] sm:p-3.5", tone.box);
         return item.to ? (
-          <Link key={item.label} to={item.to} className={cn(classes, "transition-transform hover:-translate-y-0.5")}>
+          <Link key={item.label} to={item.to} className={cn(classes, "transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transform-none motion-reduce:transition-none")}>
             {body}
           </Link>
         ) : (
@@ -176,19 +178,22 @@ export function Section({
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  const contentId = useId();
   return (
-    <section className="overflow-hidden rounded-2xl border border-border bg-card">
-      <button
+    <section className="overflow-hidden rounded-xl border border-border bg-card">
+      <Button
+        variant="ghost"
         type="button"
         aria-expanded={open}
+        aria-controls={contentId}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-center gap-2.5 px-5 py-3.5 text-start"
+        className="flex h-auto w-full flex-wrap justify-start gap-2.5 whitespace-normal rounded-none px-4 py-3.5 text-start sm:px-5"
       >
-        <ChevronDown className={cn("size-4 shrink-0 text-primary-text transition-transform", !open && "rotate-90")} />
-        <span className="font-display text-[15px] font-bold">{title}</span>
-        {summary ? <span className="ms-auto text-[12.5px] text-muted-foreground">{summary}</span> : null}
-      </button>
-      {open ? <div className="border-t border-border/70">{children}</div> : null}
+        <ChevronDown aria-hidden="true" className={cn("size-4 shrink-0 text-primary-text transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none", !open && "rotate-90")} />
+        <span className="min-w-0 flex-1 break-words font-display text-[15px] font-bold">{title}</span>
+        {summary ? <span className="ms-auto max-w-full break-words text-[12.5px] font-normal text-muted-foreground">{summary}</span> : null}
+      </Button>
+      <div id={contentId} hidden={!open} className={open ? "border-t border-border/70" : undefined}>{open ? children : null}</div>
     </section>
   );
 }

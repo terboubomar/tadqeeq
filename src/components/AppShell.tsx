@@ -33,6 +33,8 @@ import { WORKSPACE_ROLE_LABELS, type WorkspacePermission } from "@/lib/workspace
 import { LogoWordmark } from "@/components/brand/Logo";
 import { PlatformIcon } from "@/components/brand/PlatformLogo";
 import { NotificationBell, UserMenu, type AppNotice } from "@/components/dash/TopBarMenus";
+import { PeriodLoadError } from "@/components/workspace/PeriodFeedback";
+import { periodErrorBlocksRoute, periodViewState } from "@/lib/period-view-state";
 
 type NavItem = { to: string; label: string; hint?: string; permission: WorkspacePermission; adminOnly?: boolean };
 
@@ -96,6 +98,7 @@ const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
 
 
+
 const ROUTE_PERMISSIONS: Record<string, WorkspacePermission> = {
   "/dashboard": "reports.read",
   "/operations": "financials.read",
@@ -128,7 +131,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const planLocked = (permission: WorkspacePermission) => context.planLockedPermissions.includes(permission);
   const trialUploadUsed =
     context.trial && context.uploadLimit !== null && context.uploadsThisMonth >= context.uploadLimit;
-  const { periods, selected, select } = useSelectedPeriod(can("periods.read") && !locked);
+  const { periods, selected, select, isLoading: periodsLoading, error: periodsError } = useSelectedPeriod(can("periods.read") && !locked);
+  const periodState = periodViewState({ hasSelected: Boolean(selected), isLoading: periodsLoading, hasError: Boolean(periodsError) });
   const [sidebarHidden, setSidebarHidden] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // A platform picked in the top bar that has no saved period yet (otherwise the selected period decides).
@@ -252,7 +256,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   if (locked) {
     return (
-      <div className="min-h-screen bg-background" dir="rtl">
+      <div className="min-h-[100dvh] bg-background" dir="rtl">
         <header className="mx-auto flex max-w-3xl items-center justify-between border-b border-border px-5 py-4">
           <div className="flex items-center gap-2.5">
             <LogoWordmark title="تدقيق" className="h-8 text-ink" />
@@ -275,12 +279,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="min-h-screen bg-background" dir="rtl">
-      <div className="flex min-h-screen">
+    <div className="min-h-[100dvh] bg-background" dir="rtl">
+      <div className="flex min-h-[100dvh]">
         <div
           data-noprint
           className={cn(
-            "sticky top-0 hidden h-screen shrink-0 overflow-hidden border-s border-ink-2 bg-ink transition-[width] duration-200 ease-out motion-reduce:transition-none min-[881px]:block",
+            "sticky top-0 hidden h-[100dvh] shrink-0 overflow-hidden border-s border-ink-2 bg-ink min-[881px]:block",
             sidebarHidden ? "w-[68px]" : "w-[260px]",
           )}
         >
@@ -303,20 +307,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </div>
 
-        <main className="min-w-0 flex-1">
+        <main id="client-content" className="min-w-0 flex-1">
           <header
             data-noprint
-            className="sticky top-0 z-20 flex items-center gap-2 border-b border-border bg-background/90 px-3 py-2.5 backdrop-blur-md sm:flex-wrap sm:gap-2.5 sm:px-5"
+            className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-border bg-background/90 px-3 py-2.5 backdrop-blur-md sm:gap-2.5 sm:px-5"
           >
-            <button
+            <Button
+              variant="outline"
+              size="icon-sm"
               type="button"
               onClick={toggleSidebar}
               aria-label={sidebarHidden ? "إظهار القائمة الجانبية" : "إخفاء القائمة الجانبية"}
                 className="hidden size-8 shrink-0 place-items-center rounded-[7px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted min-[881px]:grid"
             >
               {sidebarHidden ? <PanelRightOpen className="size-4" /> : <PanelRightClose className="size-4" />}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-sm"
               type="button"
               onClick={() => setMenuOpen(true)}
               aria-label="القائمة"
@@ -324,7 +332,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               className="grid size-8 shrink-0 place-items-center rounded-[7px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted min-[881px]:hidden"
             >
               <Menu className="size-4" />
-            </button>
+            </Button>
             <SuiteSwitch current="mizan" />
             <WorkspaceSwitcher />
             {can("periods.read") && !locked ? (
@@ -362,7 +370,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
                       <span className="max-sm:hidden">الفترة</span>
                       <Select value={showPeriod.id} onValueChange={select}>
-                        <SelectTrigger className="h-8 min-w-[120px] max-w-[260px] bg-card text-[13px] sm:min-w-[170px]">
+                        <SelectTrigger aria-label="الفترة" className="h-8 w-[160px] min-w-0 max-w-full bg-card text-[13px] sm:w-[220px]">
                           <SelectValue placeholder="اختر الفترة" />
                         </SelectTrigger>
                         <SelectContent>
@@ -401,6 +409,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <Button asChild size="sm">
                 <Link to="/import" search={{ platform: activePlatform }} title={"رفع بيانات " + PLATFORM_BRANDS[activePlatform].name}>
                   <Upload className="size-3.5" />
+                  <span className="sr-only sm:hidden">رفع البيانات</span>
                   <span className="max-sm:hidden">رفع {PLATFORM_BRANDS[activePlatform].name}</span>
                 </Link>
               </Button>
@@ -441,6 +450,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </Button>
                 ) : null}
               </div>
+            ) : periodState === "error" && can("periods.read") && periodErrorBlocksRoute(pathname) ? (
+              <PeriodLoadError />
             ) : (
               children
             )}
@@ -450,9 +461,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
         <SheetContent
-          side="right"
+          side="left"
           dir="rtl"
-          className="flex w-[300px] max-w-[85vw] flex-col gap-0 border-ink-2 bg-ink p-0 text-ink-muted sm:max-w-[300px] [&>button]:left-4 [&>button]:right-auto [&>button]:top-6 [&>button]:text-ink-foreground"
+          className="flex w-[300px] max-w-[85vw] flex-col gap-0 border-ink-2 bg-ink p-0 text-ink-muted sm:max-w-[300px] [&>button]:right-4 [&>button]:left-auto [&>button]:top-6 [&>button]:text-ink-foreground"
         >
           <SheetTitle className="sr-only">القائمة</SheetTitle>
           <SheetDescription className="sr-only">أقسام تدقيق</SheetDescription>
