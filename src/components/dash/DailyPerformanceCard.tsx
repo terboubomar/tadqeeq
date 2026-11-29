@@ -13,7 +13,7 @@ export interface DailyPoint {
 }
 
 const DAILY_COST_FILL = "var(--color-chart-1)";
-const DAILY_REST_FILL = "oklch(0.66 0.02 230)";
+const DAILY_REST_FILL = "var(--color-chart-2)";
 
 /**
  * Switchable daily sales & cost chart inspired by 21st.dev Progress Metric Card & Layro Charts.
@@ -25,7 +25,6 @@ export function DailyPerformanceCard({
   costLabel,
   data,
   salesTotal,
-  costTotal,
   dayCount,
   busiestDay,
   className,
@@ -35,7 +34,6 @@ export function DailyPerformanceCard({
   costLabel: string;
   data: DailyPoint[];
   salesTotal: number;
-  costTotal: number;
   dayCount: number;
   busiestDay?: { label: string; orders: number } | null;
   className?: string;
@@ -205,10 +203,8 @@ export function DailyPerformanceCard({
         </table>
       </div>
 
-      <footer className="grid grid-cols-2 gap-px border-t border-border bg-border sm:grid-cols-4">
-        <FooterStat label={salesLabel} value={sar(salesTotal)} />
-        <FooterStat label="متوسط يومي" value={sar(dayCount ? salesTotal / dayCount : 0)} />
-        <FooterStat label={costLabel} value={sar(costTotal)} tone="negative" />
+      <footer className="grid grid-cols-2 gap-px border-t border-border bg-border">
+        <FooterStat label="متوسط المبيعات اليومي" value={sar(dayCount ? salesTotal / dayCount : 0)} />
         <FooterStat
           label="ذروة الطلبات"
           value={busiestDay ? `${count(busiestDay.orders)} طلب` : "—"}
@@ -219,11 +215,11 @@ export function DailyPerformanceCard({
   );
 }
 
-function FooterStat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "negative" }) {
+function FooterStat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div className="min-w-0 bg-muted/25 px-3.5 py-2.5">
+    <div className="min-w-0 bg-card px-4 py-3">
       <p className="truncate text-[11px] text-muted-foreground">{label}</p>
-      <p className={cn("num mt-0.5 truncate text-[13px] font-semibold", tone === "negative" ? "text-destructive" : "text-foreground")}>
+      <p className="num mt-0.5 truncate text-[13px] font-semibold text-foreground">
         {value}
         {hint ? <span className="ms-1.5 font-normal text-muted-foreground">({hint})</span> : null}
       </p>

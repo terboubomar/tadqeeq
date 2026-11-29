@@ -8,6 +8,7 @@ import {
   ArrowUpRight,
   Banknote,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   CircleAlert,
   CreditCard,
@@ -19,7 +20,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
-  Sparkles,
   Store,
   TrendingUp,
   Upload,
@@ -32,7 +32,6 @@ import { DailyPerformanceCard, type DailyPoint } from "@/components/dash/DailyPe
 import { ExecutiveKpiStrip, type ExecutiveKpiItem } from "@/components/dash/ExecutiveKpiStrip";
 import { ActivityFeed, ChartCard, MetricCard, TrendCard, type FeedItem, type StatTile } from "@/components/dash/DashKit";
 import { useWorkspaceAccess } from "@/components/WorkspaceAccessProvider";
-import { AI_UI_ENABLED } from "@/lib/ai/config";
 import { buildPeriodExceptions, summarizeExceptions, isOpenException } from "@/lib/exceptions";
 import { Button } from "@/components/ui/button";
 import { arabicDate, count, money, percent, sar, short } from "@/lib/format";
@@ -42,7 +41,7 @@ import { COMBINED_PLATFORMS, type PlatformScope } from "@/lib/combined-dashboard
 import { listMyWorkspaces } from "@/lib/workspace-management.functions";
 import { PlatformName } from "@/components/brand/PlatformLogo";
 import { SmartWatchCard } from "@/components/smart-watch/SmartWatchCard";
-import { ActionBar, PageHeader } from "@/components/workspace/PageKit";
+import { PageHeader } from "@/components/workspace/PageKit";
 import { PRODUCTS } from "@/lib/products";
 import { cn } from "@/lib/utils";
 import { keetaCostSplit, keetaOutsideInvoice } from "@/lib/keeta-cost";
@@ -67,6 +66,8 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       { name: "description", content: "ملخص المبيعات والعمولات والرسوم للفترة المختارة." },
       { property: "og:title", content: "اللوحة التنفيذية · تدقيق" },
       { property: "og:description", content: "ملخص المبيعات والعمولات والرسوم للفترة المختارة." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Dashboard,
@@ -119,9 +120,9 @@ function Dashboard() {
     return (
       <div className="space-y-5" aria-busy="true" aria-label="جارٍ تحميل اللوحة التنفيذية">
         <div className="h-14 animate-pulse rounded-xl bg-muted/70" />
-        <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="panel grid grid-cols-2 gap-px overflow-hidden bg-border/70 xl:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="panel h-32 animate-pulse bg-card/70" />
+            <div key={i} className="h-[116px] animate-pulse bg-card/70" />
           ))}
         </div>
         <div className="panel h-64 animate-pulse bg-card/70" />
@@ -179,7 +180,7 @@ function Dashboard() {
   const branchCost = (branch: (typeof selected.branches)[number]) =>
     isHunger ? branch.commission : isKeeta ? (totalPlatformCharges("keeta", branch) ?? branch.totalCharges) : branch.totalCharges;
   const branchSales = (branch: (typeof selected.branches)[number]) => (isHunger ? branch.netSales : branch.grossSales);
-  const topBranches = [...selected.branches].sort((a, b) => branchCost(b) - branchCost(a)).slice(0, 8);
+  const topBranches = [...selected.branches].sort((a, b) => branchCost(b) - branchCost(a)).slice(0, 5);
   const branchRate = (branch: (typeof selected.branches)[number]) => {
     const sales = branchSales(branch);
     return sales ? branchCost(branch) / sales : 0;
@@ -202,7 +203,6 @@ function Dashboard() {
     return { date: day.date.slice(8, 10) + "/" + day.date.slice(5, 7), sales, cost: day.commission, rest: Math.max(0, sales - day.commission) };
   });
   const salesTotal = days.reduce((sum, day) => sum + (isHunger ? day.netSales : day.grossSales), 0);
-  const costTotal = days.reduce((sum, day) => sum + day.commission, 0);
   const busiest = days.reduce<(typeof days)[number] | null>((max, day) => (!max || day.orders > max.orders ? day : max), null);
   const dayLabel = (date: string) => date.slice(8, 10) + "/" + date.slice(5, 7);
 
@@ -424,72 +424,26 @@ function Dashboard() {
     const sales = branchSales(match);
     return sales ? branchCost(match) / sales : null;
   };
-  const aboveAverageCount = selected.branches.filter((b) => branchRate(b) > branchAverageRate + 0.0005).length;
-
-  const totalChargesValue = isHunger ? (periodPlatformCharges(selected) ?? s.totalCharges) : s.totalCharges;
-  const totalChargesHint = isHunger
-    ? hsAdsExVat
-      ? `عمولة + رسوم دفع + حملات + تعويضات + إعلانات ${sar(hsAdsExVat)}`
-      : "عمولة + رسوم دفع + حملات + تعويضات · بدون الضريبة"
-    : isJahez
-      ? "عمولة + رسوم مدفوعات + عروض توصيل"
-      : `${percent(platformCostPct(totalPlatformCharges("keeta", s), salesExVat("keeta", s)) ?? 0)} من المبيعات بدون الضريبة`;
-
+  const netSalesHeadline = restStats[0]!;
   const kpiItems: ExecutiveKpiItem[] = [
     {
       label: headline.label,
       value: headline.value,
       hint: `متوسط يومي ${sar(days.length ? salesTotal / days.length : 0)}`,
-      icon: ShoppingBag,
       tone: "gold",
-      spark: daily.map((d) => d.sales),
-      sparkLabels: daily.map((d) => d.date),
-      sparkFormat: (v) => sar(v),
-      sparkColor: "var(--color-primary)",
     },
     {
-      label: isHunger ? "إجمالي ما خصمته المنصة" : isJahez ? "فاتورة جاهز المحتسبة (بدون الضريبة)" : "إجمالي تكلفة كيتا (بدون الضريبة)",
-      value: sar(totalChargesValue),
-      hint: totalChargesHint,
-      icon: Receipt,
-      tone: "negative",
-      spark: daily.map((d) => d.cost),
-      sparkLabels: daily.map((d) => d.date),
-      sparkFormat: (v) => sar(v),
-      sparkColor: "var(--color-destructive)",
-    },
-    {
-      label: "نسبة تكلفة المنصة",
-      value: costPct === null ? "—" : percent(costPct),
-      hint: PLATFORM_COST_FORMULA_AR,
-      icon: PieChart,
-      tone: "default",
-      delta:
-        costPctChange !== null && previous && previousCostPct !== null
-          ? {
-              value: costPctChange,
-              label:
-                Math.abs(costPctChange) < 0.05
-                  ? `ثابتة عن ${previous.label}`
-                  : `${Math.abs(costPctChange).toFixed(1)} نقطة عن ${previous.label}`,
-              goodDirection: "down",
-            }
-          : undefined,
-      spark: costTrend.length >= 2 ? costTrend.map((p) => p.value) : undefined,
-      sparkLabels: costTrend.length >= 2 ? costTrend.map((p) => p.label) : undefined,
-      sparkFormat: (v) => percent(v, 1),
-      sparkColor: "var(--color-chart-2)",
+      label: netSalesHeadline.label,
+      value: netSalesHeadline.value,
     },
     {
       label: "إجمالي الطلبات",
       value: count(s.orders),
-      hint: `متوسط قيمة الطلب ${sar(s.orders ? s.grossSales / s.orders : 0)}`,
-      icon: ShoppingCart,
-      tone: "default",
-      spark: days.map((d) => d.orders),
-      sparkLabels: daily.map((d) => d.date),
-      sparkFormat: (v) => `${count(v)} طلب`,
-      sparkColor: "var(--color-chart-3)",
+      hint: `${count(s.branchCount)} فرع في الفترة`,
+    },
+    {
+      label: "متوسط قيمة الطلب",
+      value: sar(s.orders ? s.grossSales / s.orders : 0),
     },
   ];
 
@@ -509,57 +463,26 @@ function Dashboard() {
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {selected.label} · {arabicDate(selected.period_start)} — {arabicDate(selected.period_end)} ·
-            <PlatformName platform={selected.platform} iconClassName="size-4 rounded" /> · <span className="num">{count(s.branchCount)}</span> فرع ·
-            <span className="num">{count(s.orders)}</span> طلب
+            <PlatformName platform={selected.platform} iconClassName="size-4 rounded" />
           </span>
         }
         aside={
-          <span
-            className="num rounded-full border border-border bg-card px-3 py-1 text-[11.5px] text-muted-foreground"
-            title={selected.supersedes_period_id ? "إعادة تحليل" : "الإصدار الأصلي"}
-          >
-            Engine {selected.engine_version}
-            {selected.supersedes_period_id ? " · إعادة تحليل" : ""}
-          </span>
+          <div className="flex flex-wrap items-center gap-2" data-noprint>
+            <Button type="button" size="sm" variant="outline" className="gap-1.5" disabled={reanalyzing} onClick={() => void reanalyzeCurrentPeriod()}>
+              <RefreshCw className={reanalyzing ? "size-4 animate-spin" : "size-4"} />
+              {reanalyzing ? "جارٍ إعادة التحليل…" : "إعادة التحليل"}
+            </Button>
+            <Button asChild size="sm" className="gap-1.5">
+              <Link to="/import">
+                <Upload className="size-4" />
+                رفع فترة
+              </Link>
+            </Button>
+          </div>
         }
       />
 
       <ScopeBar companies={companyOptions} value={scope} onChange={changeScope} />
-
-      <ActionBar>
-        <Button type="button" size="sm" variant="ghost" className="gap-1.5" disabled={reanalyzing} onClick={() => void reanalyzeCurrentPeriod()}>
-          <RefreshCw className={reanalyzing ? "size-4 animate-spin text-primary-text" : "size-4 text-primary-text"} />
-          {reanalyzing ? "جارٍ إعادة التحليل…" : "إعادة التحليل"}
-        </Button>
-        <Button asChild size="sm" variant="ghost" className="gap-1.5">
-          <Link to="/import">
-            <Upload className="size-4 text-primary-text" />
-            رفع فترة
-          </Link>
-        </Button>
-        <Button asChild size="sm" variant="ghost" className="gap-1.5">
-          <Link to="/branches">
-            <Store className="size-4 text-primary-text" />
-            تقرير الفروع
-          </Link>
-        </Button>
-        {can("exceptions.read") ? (
-          <Button asChild size="sm" variant="ghost" className="gap-1.5">
-            <Link to="/exceptions">
-              <ShieldCheck className="size-4 text-primary-text" />
-              {PRODUCTS.radar.name}
-            </Link>
-          </Button>
-        ) : null}
-        {AI_UI_ENABLED ? (
-          <Button asChild size="sm" className="ms-auto gap-1.5">
-            <Link to="/ai">
-              <Sparkles className="size-3.5" />
-              Tadqeeq AI
-            </Link>
-          </Button>
-        ) : null}
-      </ActionBar>
 
       <ExecutiveKpiStrip items={kpiItems} />
 
@@ -588,14 +511,7 @@ function Dashboard() {
               >
                 {exceptionSummary.openCount > 0 ? <AlertTriangle className="size-3.5" /> : <ShieldCheck className="size-3.5" />}
               </span>
-              <h2 id="attention" className="truncate text-[14px] font-bold">
-                يحتاج انتباهك
-                {aboveAverageCount ? (
-                  <span className="ms-2 text-[12px] font-normal text-muted-foreground">
-                    · <span className="num">{count(aboveAverageCount)}</span> فروع فوق المتوسط
-                  </span>
-                ) : null}
-              </h2>
+              <h2 id="attention" className="truncate text-[14px] font-bold">يحتاج انتباهك</h2>
             </div>
             <Link to="/exceptions" className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
               {PRODUCTS.radar.name} · الاستثناءات <ChevronLeft className="size-3.5" />
@@ -630,47 +546,53 @@ function Dashboard() {
       <SmartWatchCard selected={selected} periods={periods} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
-        {costTrend.length >= 2 ? (
-          <TrendCard
-            value={costMap.costPct === null ? "—" : percent(costMap.costPct)}
-            label="نسبة تكلفة المنصة"
-            description={`آخر ${costTrend.length} فترات · ${PLATFORM_COST_FORMULA_AR}`}
-            variant="line"
-            data={costTrend}
-            format={(v) => percent(v, 1)}
-            band={costTrend.slice(-3).map((point) => ({ value: percent(point.value, 1), label: point.label }))}
-          />
-        ) : null}
-        <DailyPerformanceCard
-          className={costTrend.length >= 2 ? "" : "xl:col-span-2"}
-          title={isHunger ? "المبيعات والعمولة يومياً" : isJahez ? "المبيعات وعمولة جاهز يومياً" : "المبيعات وتكلفة المنصة يومياً"}
-          salesLabel={isHunger ? "صافي المبيعات" : "المبيعات"}
-          costLabel={costLabel}
-          data={daily}
-          salesTotal={salesTotal}
-          costTotal={costTotal}
-          dayCount={days.length}
-          busiestDay={busiest ? { label: dayLabel(busiest.date), orders: busiest.orders } : null}
-        />
-      </div>
+      <DailyPerformanceCard
+        title={isHunger ? "المبيعات والعمولة يومياً" : isJahez ? "المبيعات وعمولة جاهز يومياً" : "المبيعات وتكلفة المنصة يومياً"}
+        salesLabel={isHunger ? "صافي المبيعات" : "المبيعات"}
+        costLabel={costLabel}
+        data={daily}
+        salesTotal={salesTotal}
+        dayCount={days.length}
+        busiestDay={busiest ? { label: dayLabel(busiest.date), orders: busiest.orders } : null}
+      />
 
-      <section aria-labelledby="period-details" className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="period-details" className="font-display text-[15px] font-bold">تفاصيل الفترة</h2>
-          <span className="num rounded-full border border-border bg-card px-2.5 py-0.5 text-[11px] text-muted-foreground">
-            {count(detailCount)} مؤشرات
+      <details className="group border-t border-border pt-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-lg px-1 py-2 outline-none transition-colors hover:text-primary-text focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
+          <div>
+            <h2 className="font-display text-[15px] font-bold">تفاصيل الفترة والاتجاهات</h2>
+            <p className="mt-0.5 text-[12px] text-muted-foreground">مؤشرات الدفع والتسوية وسجل التكلفة</p>
+          </div>
+          <span className="flex shrink-0 items-center gap-2 text-[11.5px] text-muted-foreground">
+            <span className="num">{count(detailCount)}</span> مؤشرات
+            <ChevronDown className="size-4 transition-transform duration-200 group-open:rotate-180" />
           </span>
+        </summary>
+        <div className="mt-5 space-y-5">
+          {costTrend.length >= 2 ? (
+            <TrendCard
+              value={costMap.costPct === null ? "—" : percent(costMap.costPct)}
+              label="نسبة تكلفة المنصة"
+              description={`آخر ${costTrend.length} فترات · ${PLATFORM_COST_FORMULA_AR}`}
+              variant="line"
+              data={costTrend}
+              format={(v) => percent(v, 1)}
+              band={costTrend.slice(-3).map((point) => ({ value: percent(point.value, 1), label: point.label }))}
+              className="mx-auto max-w-3xl"
+            />
+          ) : null}
+          <div className={cn("grid gap-4 sm:grid-cols-2", detailCount % 4 === 0 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
+            {detailMetrics.map((m) => (
+              <MetricCard key={m.label} label={m.label} value={m.value} hint={m.hint} icon={m.icon} tone={m.tone} />
+            ))}
+            {can("exceptions.read") ? null : (
+              <MetricCard label="أيام الفترة" value={count(days.length)} hint={`${arabicDate(selected.period_start)} — ${arabicDate(selected.period_end)}`} icon={CalendarDays} />
+            )}
+          </div>
+          <p className="num text-[11px] text-muted-foreground">
+            Engine {selected.engine_version}{selected.supersedes_period_id ? " · إعادة تحليل" : ""}
+          </p>
         </div>
-        <div className={cn("grid gap-4 sm:grid-cols-2", detailCount % 4 === 0 ? "xl:grid-cols-4" : "xl:grid-cols-3")}>
-          {detailMetrics.map((m) => (
-            <MetricCard key={m.label} label={m.label} value={m.value} hint={m.hint} icon={m.icon} tone={m.tone} />
-          ))}
-          {can("exceptions.read") ? null : (
-            <MetricCard label="أيام الفترة" value={count(days.length)} hint={`${arabicDate(selected.period_start)} — ${arabicDate(selected.period_end)}`} icon={CalendarDays} />
-          )}
-        </div>
-      </section>
+      </details>
 
       <ChartCard
         title={isHunger ? "أعلى الفروع عمولةً" : isJahez ? "أعلى الفروع تكلفة فاتورة" : "أعلى الفروع تكلفة منصة"}
