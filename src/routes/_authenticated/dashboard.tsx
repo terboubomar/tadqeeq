@@ -612,6 +612,7 @@ function Dashboard() {
             variant="line"
             data={costTrend}
             format={(v) => percent(v, 1)}
+            band={costTrend.slice(-3).map((point) => ({ value: percent(point.value, 1), label: point.label }))}
           />
         ) : null}
         <section className={cn("panel p-5", costTrend.length >= 2 ? "" : "xl:col-span-2")}>
