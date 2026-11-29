@@ -1,13 +1,14 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { PRODUCTS, productPageTitle } from "@/lib/products";
 import { ProductName } from "@/components/ProductName";
-import { AlertTriangle, CheckCircle2, FileSearch, FileText, History, MinusCircle, Percent, Receipt, ShieldAlert, Upload } from "lucide-react";
-import { useState } from "react";
+import { AlertTriangle, CheckCircle2, History, MinusCircle, ShieldAlert, Upload } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/AppShell";
 import { Callout, Segmented, SegmentBar } from "@/components/dash/DashKit";
 import { PlatformName } from "@/components/brand/PlatformLogo";
-import { ActionBar, ActionDivider, NumberTiles, PageHeader, Section } from "@/components/workspace/PageKit";
+import { PageHeader } from "@/components/workspace/PageKit";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { arabicDate, money, percent, sar } from "@/lib/format";
 import { BALANCE_DIRECTION_AR, balanceDirection, statementFormula } from "@/lib/statement-of-account";
 import { costReconciliation } from "@/lib/cost-reconciliation";
@@ -71,12 +72,27 @@ function InvoiceCheck() {
   return <InvoiceCheckBody selected={selected} />;
 }
 
+const PILL_TONE = {
+  good: "bg-success-soft text-success",
+  bad: "bg-destructive-soft text-destructive",
+  warn: "bg-warning/10 text-warning",
+  muted: "bg-muted text-muted-foreground",
+} as const;
+
+const HEADER_LINK =
+  "inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 text-[13px] transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A signed amount: "+982.22" or "−224.28", always left-to-right. */
+function signed(amount: number): string {
+  return (amount > 0 ? "+" : amount < 0 ? "−" : "") + money(Math.abs(amount));
+}
+
 function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
   const [view, setView] = useState<"all" | "flagged">("all");
   const flaggedOnly = view === "flagged";
 
   const ledger = invoiceLedgerSummary(selected);
-  const { checks, hasPdfInvoice, hasKeetaExcelControl, hasOfficialControl, keetaExcelOnly, totalDiff, flaggedCount, flaggedPresent, missingCount, invoiceOnlyCount, matchedCount } = ledger;
+  const { checks, hasOfficialControl, keetaExcelOnly, totalDiff, flaggedCount, flaggedPresent, missingCount, invoiceOnlyCount, matchedCount } = ledger;
   const needsReview = ledgerNeedsReview;
   const visibleChecks = flaggedOnly ? checks.filter(needsReview) : checks;
   const overClaimed = totalDiff > DEFAULT_TOLERANCE;
@@ -86,11 +102,61 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
   const lineSummary =
     flaggedCount > 0 ? flaggedCount + " بند يحتاج مراجعة من " + checks.length : checks.length + " بند · كلها مطابقة";
 
+  const statusBar = (
+    <SegmentBar
+      segments={[
+        { key: "ok", label: "مطابق", value: matchedCount, display: String(matchedCount), color: "var(--color-success)" },
+        { key: "flag", label: "يحتاج مراجعة", value: flaggedPresent, display: String(flaggedPresent), color: "var(--color-destructive)" },
+        { key: "missing", label: "لم يُقرأ", value: missingCount, display: String(missingCount), color: "var(--color-ink-muted)" },
+        { key: "inv", label: "من الفاتورة فقط", value: invoiceOnlyCount, display: String(invoiceOnlyCount), color: "var(--color-primary)" },
+      ]}
+    />
+  );
+
+  const figures = [
+    {
+      label: keetaExcelOnly ? "Invoice amount حسب Invoice Details" : "إجمالي الفاتورة شامل الضريبة",
+      value: keetaExcelOnly ? sar(selected.invoice?.keetaExcelInvoiceAmount ?? 0) : sar(selected.invoice?.totalIncVat ?? 0),
+      hint: keetaExcelOnly ? "من ورقة Invoice Details" : selected.invoice?.invoiceNo ? "فاتورة رقم " + selected.invoice.invoiceNo : "حسب ملف PDF",
+    },
+    ...(vat
+      ? [
+          {
+            label: "رسوم المنصة (بدون الضريبة)",
+            value: sar(vat.totalChargesExVat),
+            hint: vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة من بيانات الطلبات",
+          },
+          {
+            label: "ضريبة القيمة المضافة 15%",
+            value: sar(vat.vat15Pct),
+            hint: vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة: 15% من الرسوم",
+          },
+          { label: "رسوم المنصة (شامل الضريبة)", value: sar(vat.totalChargesIncVat), hint: "لا تقارنها بأرقام «بدون الضريبة»" },
+        ]
+      : []),
+  ];
+
   return (
     <div className="space-y-5">
       <PageHeader
         crumbs={[{ label: "الرئيسية", to: "/dashboard" }, { label: "التدقيق" }, { label: PRODUCTS.mutabiq.name }]}
-        title={<ProductName product="mutabiq" />}
+        title={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>
+              <ProductName product="mutabiq" />
+            </span>
+            {hasOfficialControl ? (
+              <span
+                className={cn(
+                  "rounded-full px-3 py-0.5 font-sans text-[12px] font-semibold",
+                  flaggedCount ? "bg-destructive-soft text-destructive" : "bg-success-soft text-success",
+                )}
+              >
+                {flaggedCount ? "بفروقات" : "مطابقة"}
+              </span>
+            ) : null}
+          </span>
+        }
         subtitle={
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {selected.label} · {arabicDate(selected.period_start)} — {arabicDate(selected.period_end)} ·
@@ -98,147 +164,106 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
           </span>
         }
         aside={
-          hasOfficialControl ? (
-            <span
-              className={cn(
-                "rounded-full px-3 py-1 text-[12px] font-semibold",
-                flaggedCount ? "bg-destructive-soft text-destructive" : "bg-success-soft text-success",
-              )}
+          <nav aria-label="روابط مُطابِق" data-noprint className="flex flex-wrap items-center gap-1.5">
+            <Link to="/exceptions" className={HEADER_LINK}>
+              <ShieldAlert className="size-4 text-primary-text" />
+              <span>{"الاستثناءات في «" + PRODUCTS.radar.name + "»"}</span>
+            </Link>
+            <Link to="/history" className={HEADER_LINK}>
+              <History className="size-4 text-primary-text" />
+              الفترات السابقة
+            </Link>
+            <Link
+              to="/import"
+              className={cn(HEADER_LINK, "border-transparent bg-primary font-semibold text-primary-foreground hover:bg-primary/90")}
             >
-              {flaggedCount ? "بفروقات" : "مطابقة"}
-            </span>
-          ) : null
+              <Upload className="size-4" />
+              رفع فترة
+            </Link>
+          </nav>
         }
       />
 
-      <ActionBar>
-        <Segmented
-          value={view}
-          onChange={setView}
-          options={[
-            { value: "all", label: "كل البنود" },
-            { value: "flagged", label: `غير المطابقة (${flaggedCount})` },
-          ]}
-        />
-        <ActionDivider />
-        <Link to="/exceptions" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] hover:bg-muted">
-          <ShieldAlert className="size-4 text-primary-text" />
-          <span>{"الاستثناءات في «" + PRODUCTS.radar.name + "»"}</span>
-        </Link>
-        <Link to="/history" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] hover:bg-muted">
-          <History className="size-4 text-primary-text" />
-          الفترات السابقة
-        </Link>
-        <Link to="/import" className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] hover:bg-muted">
-          <Upload className="size-4 text-primary-text" />
-          رفع فترة
-        </Link>
-      </ActionBar>
-
       {!hasOfficialControl ? (
-        <Callout tone="warning" icon={AlertTriangle} title="لم تُرفق فاتورة لهذه الفترة">
-          {selected.platform === "keeta"
-            ? "تمت مطابقة التسوية داخلياً مع Order Summary فقط. هذا الملف لا يحتوي Invoice Details ولم تُرفق فاتورة PDF."
-            : selected.platform === "jahez"
-              ? "تمت إعادة بناء صافي المطعم والفاتورة من CSV. أرفق فاتورة جاهز PDF لإضافة المطابقة الضريبية الرسمية."
-              : "الأرقام أدناه محتسبة من بيانات الطلبات فقط. أعد رفع الفترة مع ملف الفاتورة (PDF) لإظهار الفروقات."}
-        </Callout>
-      ) : (
         <>
-          <NumberTiles
-            items={[
-              {
-                label: "فرق المطالبة عن المحتسب",
-                value: money(totalDiff) + " ر.س",
-                hint: overClaimed
-                  ? "المنصة طالبت بأكثر من المحتسب"
-                  : underClaimed
-                    ? "المطالبة أقل من المحتسب"
-                    : "ضمن هامش التسامح",
-                icon: overClaimed ? AlertTriangle : CheckCircle2,
-                tone: overClaimed ? "danger" : "success",
-              },
-              {
-                label: "بنود تحتاج مراجعة",
-                value: String(flaggedCount),
-                hint: "من أصل " + checks.length + " بند مطابَق",
-                icon: FileSearch,
-                tone: flaggedCount ? "gold" : "plain",
-              },
-              {
-                label: "بنود لم تُقرأ من الفاتورة",
-                value: String(missingCount),
-                hint: "قيمة المقارنة الرسمية غير متاحة",
-                icon: MinusCircle,
-              },
-              {
-                label: keetaExcelOnly ? "Invoice amount حسب Invoice Details" : "إجمالي الفاتورة شامل الضريبة",
-                value: keetaExcelOnly ? sar(selected.invoice?.keetaExcelInvoiceAmount ?? 0) : sar(selected.invoice?.totalIncVat ?? 0),
-                hint: keetaExcelOnly
-                  ? "من ورقة Invoice Details"
-                  : selected.invoice?.invoiceNo
-                    ? "فاتورة رقم " + selected.invoice.invoiceNo
-                    : "حسب ملف PDF",
-                icon: FileText,
-              },
-            ]}
-          />
-          {vat ? (
-            <NumberTiles
-              items={[
-                {
-                  label: "رسوم المنصة (بدون الضريبة)",
-                  value: sar(vat.totalChargesExVat),
-                  hint: vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة من بيانات الطلبات",
-                  icon: Receipt,
-                },
-                {
-                  label: "ضريبة القيمة المضافة 15%",
-                  value: sar(vat.vat15Pct),
-                  hint: vat.source === "invoice" ? "حسب الفاتورة" : "محتسبة: 15% من الرسوم",
-                  icon: Percent,
-                },
-                {
-                  label: "رسوم المنصة (شامل الضريبة)",
-                  value: sar(vat.totalChargesIncVat),
-                  hint: "لا تقارنها بأرقام «بدون الضريبة»",
-                  icon: Receipt,
-                },
-              ]}
-            />
-          ) : null}
-          {overClaimed ? (
-            <p className="text-[12.5px] leading-6 text-muted-foreground">
-              المنصة طالبت بمبلغ أعلى من المحتسب. راجع البنود المعلَّمة وافتح استثناءً لكل فرق.
-            </p>
+          <Callout tone="warning" icon={AlertTriangle} title="لم تُرفق فاتورة لهذه الفترة">
+            {selected.platform === "keeta"
+              ? "تمت مطابقة التسوية داخلياً مع Order Summary فقط. هذا الملف لا يحتوي Invoice Details ولم تُرفق فاتورة PDF."
+              : selected.platform === "jahez"
+                ? "تمت إعادة بناء صافي المطعم والفاتورة من CSV. أرفق فاتورة جاهز PDF لإضافة المطابقة الضريبية الرسمية."
+                : "الأرقام أدناه محتسبة من بيانات الطلبات فقط. أعد رفع الفترة مع ملف الفاتورة (PDF) لإظهار الفروقات."}
+          </Callout>
+          {checks.length ? (
+            <section aria-label="حالة البنود" className="rounded-xl border border-border bg-card p-5">
+              <h2 className="mb-3 text-[13px] font-semibold">
+                حالة البنود <span className="ms-2 font-normal text-muted-foreground">{lineSummary}</span>
+              </h2>
+              {statusBar}
+            </section>
           ) : null}
         </>
+      ) : (
+        <section aria-labelledby="mutabiq-verdict" className="overflow-hidden rounded-xl border border-border bg-card">
+          <div className="grid gap-6 p-5 sm:p-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-center lg:gap-8">
+            <div className="min-w-0">
+              <h2 id="mutabiq-verdict" className="text-[13px] text-muted-foreground">
+                {overClaimed ? "المنصة طالبت بأكثر من المحتسب" : underClaimed ? "المطالبة أقل من المحتسب" : "فرق المطالبة ضمن هامش التسامح"}
+              </h2>
+              <p className={cn("mt-1 flex flex-wrap items-baseline gap-1.5", overClaimed ? "text-destructive" : "text-success")}>
+                <span className="num text-[30px] font-bold leading-tight tracking-[-0.02em] sm:text-[34px]" dir="ltr">
+                  {signed(totalDiff)}
+                </span>
+                <span className="text-[16px] font-semibold">ر.س</span>
+              </p>
+              <p className="mt-1.5 text-[13px] leading-6">
+                {lineSummary}
+                {overClaimed ? <span className="text-muted-foreground"> · راجع البنود المعلَّمة وافتح استثناءً لكل فرق.</span> : null}
+              </p>
+            </div>
+            {checks.length ? (
+              <div className="min-w-0">
+                <p className="mb-2.5 text-[12.5px] font-semibold">حالة البنود</p>
+                {statusBar}
+              </div>
+            ) : null}
+          </div>
+          <dl className="grid grid-cols-2 gap-px border-t border-border bg-border lg:grid-cols-4">
+            {figures.map((figure) => (
+              <div key={figure.label} className="min-w-0 bg-card px-4 py-3 sm:px-6">
+                <dt className="text-[11.5px] leading-5 text-muted-foreground">{figure.label}</dt>
+                <dd className="num mt-0.5 break-words text-[15px] font-semibold sm:text-[16px]">{figure.value}</dd>
+                <dd className="text-[11px] leading-5 text-muted-foreground">{figure.hint}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
       )}
 
-      {checks.length ? (
-        <Section title="حالة البنود" summary={lineSummary}>
-          <div className="p-5">
-            <SegmentBar
-              segments={[
-                { key: "ok", label: "مطابق", value: matchedCount, display: String(matchedCount), color: "var(--color-success)" },
-                { key: "flag", label: "يحتاج مراجعة", value: flaggedPresent, display: String(flaggedPresent), color: "var(--color-destructive)" },
-                { key: "missing", label: "لم يُقرأ", value: missingCount, display: String(missingCount), color: "var(--color-ink-muted)" },
-                { key: "inv", label: "من الفاتورة فقط", value: invoiceOnlyCount, display: String(invoiceOnlyCount), color: "var(--color-primary)" },
-              ]}
-            />
-          </div>
-        </Section>
-      ) : null}
-
-      <Section title="دفتر المطابقة" summary={flaggedOnly ? "غير المطابقة فقط" : checks.length + " بند"}>
+      <section aria-labelledby="mutabiq-ledger" className="overflow-hidden rounded-xl border border-border bg-card">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3 sm:px-5">
+          <h2 id="mutabiq-ledger" className="font-display text-[15px] font-bold">
+            دفتر المطابقة
+          </h2>
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { value: "all", label: `كل البنود (${checks.length})` },
+              { value: "flagged", label: `غير المطابقة (${flaggedCount})` },
+            ]}
+          />
+        </header>
         {/* Phones: one block per line instead of a table that would need sideways scrolling. */}
         <ul className="divide-y divide-border/60 sm:hidden">
           {visibleChecks.map((check) => {
             const result = ledgerResult(check);
             return (
               <li key={check.code ?? check.label} className={cn("px-4 py-3", result.tone === "bad" && "bg-destructive/[0.03]")}>
-                <p className="text-[13.5px] font-semibold leading-6">{check.label}</p>
-                <dl className="mt-1.5 grid grid-cols-2 gap-2 text-[12.5px]">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="text-[13.5px] font-semibold leading-6">{check.label}</p>
+                  <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold", PILL_TONE[result.tone])}>{result.label}</span>
+                </div>
+                <dl className="mt-1.5 grid grid-cols-3 gap-2 text-[12.5px]">
                   <div>
                     <dt className="text-[11px] text-muted-foreground">المحتسب</dt>
                     <dd className="num">{check.evidence === "invoice_only" ? "—" : money(check.computed)}</dd>
@@ -249,31 +274,40 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
                       {check.invoiced === undefined ? "لم يُقرأ" : money(check.invoiced)}
                     </dd>
                   </div>
+                  <div>
+                    <dt className="text-[11px] text-muted-foreground">الفرق</dt>
+                    <dd className={cn("font-bold", result.amount !== undefined ? RESULT_TONE[result.tone] : "text-muted-foreground")}>
+                      {result.amount !== undefined ? (
+                        <span className="num" dir="ltr">
+                          {signed(result.amount)}
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </dd>
+                  </div>
                 </dl>
-                <p className={cn("mt-1.5 flex flex-wrap items-center gap-1.5 text-[12.5px] font-semibold", RESULT_TONE[result.tone])}>
-                  <result.icon className="size-4 shrink-0" />
-                  {result.label}
-                  {result.amount !== undefined ? (
-                    <span>
-                      <span className="num" dir="ltr">
-                        {(result.amount > 0 ? "+" : "−") + money(Math.abs(result.amount))}
-                      </span>{" "}
-                      ر.س
-                    </span>
-                  ) : null}
-                </p>
               </li>
             );
           })}
+          {hasOfficialControl && !flaggedOnly && checks.length ? (
+            <li className="flex items-center justify-between bg-surface-raised/40 px-4 py-3 text-[13.5px] font-bold">
+              <span>صافي فرق المطالبة</span>
+              <span className={cn("num", overClaimed ? "text-destructive" : "text-success")} dir="ltr">
+                {signed(totalDiff)}
+              </span>
+            </li>
+          ) : null}
         </ul>
         <div data-scroll className="hidden overflow-x-auto sm:block">
-          <table className="w-full min-w-[620px] text-[13.5px]">
-            <thead>
+          <table className="w-full min-w-[680px] text-[13.5px]">
+            <thead className="bg-surface-raised/40">
               <tr className="text-[11.5px] text-muted-foreground">
-                <th className="border-b border-border px-4 py-2.5 text-start font-semibold">البند</th>
-                <th className="w-[150px] border-b border-border px-4 py-2.5 text-start font-semibold">المحتسب</th>
-                <th className="w-[150px] border-b border-border px-4 py-2.5 text-start font-semibold">الفاتورة</th>
-                <th className="w-[210px] border-b border-border px-4 py-2.5 text-start font-semibold">النتيجة</th>
+                <th className="border-b border-border px-5 py-2.5 text-start font-semibold">البند</th>
+                <th className="w-[140px] border-b border-border px-4 py-2.5 text-start font-semibold">المحتسب</th>
+                <th className="w-[140px] border-b border-border px-4 py-2.5 text-start font-semibold">الفاتورة</th>
+                <th className="w-[130px] border-b border-border px-4 py-2.5 text-start font-semibold">الفرق</th>
+                <th className="w-[190px] border-b border-border px-5 py-2.5 text-start font-semibold">النتيجة</th>
               </tr>
             </thead>
             <tbody>
@@ -281,24 +315,36 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
                 const result = ledgerResult(check);
                 return (
                   <tr key={check.code ?? check.label} className={cn("align-top", result.tone === "bad" && "bg-destructive/[0.03]")}>
-                    <td className="border-b border-border/60 px-4 py-3">
-                      <p className="font-semibold leading-6">
-                        {check.label}
-                        {EVIDENCE_CHIP[check.evidence ?? "data"] ? (
-                          <span className="ms-2 inline-block rounded-full bg-muted px-2 py-0.5 align-middle text-[10.5px] font-medium text-muted-foreground">
-                            {EVIDENCE_CHIP[check.evidence ?? "data"]}
-                          </span>
-                        ) : null}
-                      </p>
+                    <td className="border-b border-border/60 px-5 py-3">
                       {check.hint ? (
-                        <details className="group mt-0.5">
-                          <summary className="cursor-pointer list-none text-[11.5px] text-muted-foreground hover:text-foreground">
-                            <span className="group-open:hidden">كيف يُحسب؟</span>
-                            <span className="hidden group-open:inline">إخفاء</span>
+                        <details className="group">
+                          <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 font-semibold leading-6 [&::-webkit-details-marker]:hidden">
+                            {check.label}
+                            {EVIDENCE_CHIP[check.evidence ?? "data"] ? (
+                              <span className="rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                                {EVIDENCE_CHIP[check.evidence ?? "data"]}
+                              </span>
+                            ) : null}
+                            <span
+                              aria-label="كيف يُحسب؟"
+                              title="كيف يُحسب؟"
+                              className="grid size-[18px] place-items-center rounded-full border border-border text-[11px] font-medium text-muted-foreground transition-colors group-open:border-primary group-open:text-primary-text hover:text-foreground"
+                            >
+                              ؟
+                            </span>
                           </summary>
                           <p className="mt-1 max-w-md text-xs leading-6 text-muted-foreground">{check.hint}</p>
                         </details>
-                      ) : null}
+                      ) : (
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-semibold leading-6">
+                          {check.label}
+                          {EVIDENCE_CHIP[check.evidence ?? "data"] ? (
+                            <span className="rounded-full bg-muted px-2 py-0.5 text-[10.5px] font-medium text-muted-foreground">
+                              {EVIDENCE_CHIP[check.evidence ?? "data"]}
+                            </span>
+                          ) : null}
+                        </p>
+                      )}
                     </td>
                     <td className="whitespace-nowrap border-b border-border/60 px-4 py-3">
                       <span className="num">{check.evidence === "invoice_only" ? "—" : money(check.computed)}</span>
@@ -310,64 +356,118 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
                         <span className="num">{money(check.invoiced)}</span>
                       )}
                     </td>
-                    <td className="border-b border-border/60 px-4 py-3">
-                      <span className={cn("flex items-center gap-1.5 text-[12.5px] font-semibold", RESULT_TONE[result.tone])}>
-                        <result.icon className="size-4 shrink-0" />
+                    <td className="whitespace-nowrap border-b border-border/60 px-4 py-3">
+                      {result.amount !== undefined ? (
+                        <span className={cn("num font-bold", RESULT_TONE[result.tone])} dir="ltr">
+                          {signed(result.amount)}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </td>
+                    <td className="border-b border-border/60 px-5 py-3">
+                      <span className={cn("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] font-semibold", PILL_TONE[result.tone])}>
+                        <result.icon className="size-3.5 shrink-0" />
                         {result.label}
                       </span>
-                      {result.amount !== undefined ? (
-                        <span className={cn("mt-0.5 block text-[13px] font-bold", RESULT_TONE[result.tone])}>
-                          <span className="num" dir="ltr">
-                            {(result.amount > 0 ? "+" : "−") + money(Math.abs(result.amount))}
-                          </span>{" "}
-                          ر.س
-                        </span>
-                      ) : null}
                     </td>
                   </tr>
                 );
               })}
             </tbody>
+            {hasOfficialControl && !flaggedOnly && checks.length ? (
+              <tfoot>
+                <tr className="bg-surface-raised/40 font-bold">
+                  <td className="px-5 py-3">صافي فرق المطالبة</td>
+                  <td />
+                  <td />
+                  <td className="whitespace-nowrap px-4 py-3">
+                    <span className={cn("num", overClaimed ? "text-destructive" : "text-success")} dir="ltr">
+                      {signed(totalDiff)}
+                    </span>
+                  </td>
+                  <td className="px-5 py-3 text-[12px] font-medium text-muted-foreground">{lineSummary}</td>
+                </tr>
+              </tfoot>
+            ) : null}
           </table>
         </div>
-        <p className="border-t border-border/70 px-4 py-2.5 text-[11.5px] leading-6 text-muted-foreground">
+        {!visibleChecks.length ? <p className="px-5 py-8 text-center text-sm text-muted-foreground">لا توجد بنود غير مطابقة.</p> : null}
+        <p className="border-t border-border/70 px-4 py-2.5 text-[11.5px] leading-6 text-muted-foreground sm:px-5">
           الفرق = الفاتورة − المحتسب، ويظهر فقط إذا زاد على {LEDGER_DIFFERENCE_THRESHOLD} ر.س.
         </p>
-        {!visibleChecks.length ? <p className="px-5 py-8 text-center text-sm text-muted-foreground">لا توجد بنود غير مطابقة.</p> : null}
-      </Section>
+      </section>
 
-      {selected.invoice?.lineDetails?.length ? <InvoiceLinesSection period={selected} /> : null}
-      {selected.invoice?.statementOfAccount ? <StatementSection period={selected} /> : null}
-      <CostReconciliationSection period={selected} />
+      <InvoiceDetails period={selected} keetaExcelOnly={keetaExcelOnly} />
+    </div>
+  );
+}
 
-      <section className="grid items-start gap-4 lg:grid-cols-2">
-        <Section
-          title={keetaExcelOnly ? "الضوابط الرسمية كما وردت في Excel" : "بنود الفاتورة كما وردت"}
-          summary={(selected.invoice?.lines?.length ?? 0) + " بند"}
-          defaultOpen={false}
-        >
-          <div className="p-5">
-          {selected.invoice?.lines?.length ? (
-            <ul className="space-y-2 text-sm">
-              {selected.invoice.lines.map((line) => (
-                <li
-                  key={line.label}
-                  className="flex items-center justify-between gap-3 border-b border-border/50 pb-2"
-                >
-                  <span className="text-muted-foreground">{line.label}</span>
-                  <span className="num font-semibold">{money(line.amount)}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">لم تُقرأ أي بنود أو ضوابط رسمية إضافية.</p>
-          )}
-          </div>
-        </Section>
+type DetailTab = { value: string; label: string; body: ReactNode };
 
-        <Section title="أساس الاحتساب" summary="النسب والأسس المستخدمة" defaultOpen={false}>
-          <div className="p-5">
-          <dl className="space-y-2 text-sm">
+/** Everything else about the invoice, one tab each: printed lines, statement, cost-to-invoice, raw lines, rates used. */
+function InvoiceDetails({ period, keetaExcelOnly }: { period: StoredPeriod; keetaExcelOnly: boolean }) {
+  const candidates: Array<DetailTab | null> = [
+    period.invoice?.lineDetails?.length ? { value: "lines", label: "سطور الفاتورة", body: <InvoiceLinesPanel period={period} /> } : null,
+    period.invoice?.statementOfAccount ? { value: "statement", label: "كشف حساب الشهر", body: <StatementPanel period={period} /> } : null,
+    costReconciliation(period) ? { value: "reconciliation", label: "من نسبة التكلفة إلى الفاتورة", body: <CostReconciliationPanel period={period} /> } : null,
+    {
+      value: "printed",
+      label: keetaExcelOnly ? "الضوابط الرسمية كما وردت في Excel" : "بنود الفاتورة كما وردت",
+      body: <PrintedLinesPanel period={period} />,
+    },
+    { value: "basis", label: "أساس الاحتساب", body: <BasisPanel period={period} /> },
+  ];
+  const tabs = candidates.filter((tab): tab is DetailTab => tab !== null);
+
+  return (
+    <section aria-label="تفاصيل الفاتورة" className="overflow-hidden rounded-xl border border-border bg-card">
+      <Tabs defaultValue={tabs[0]!.value} dir="rtl">
+        <TabsList className="flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-none border-b border-border bg-transparent p-0 px-3">
+          {tabs.map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="-mb-px shrink-0 rounded-none border-b-2 border-transparent px-2.5 py-3 text-[13px] font-medium text-muted-foreground shadow-none data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-foreground data-[state=active]:shadow-none"
+            >
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        {tabs.map((tab) => (
+          <TabsContent key={tab.value} value={tab.value} className="mt-0">
+            {tab.body}
+          </TabsContent>
+        ))}
+      </Tabs>
+    </section>
+  );
+}
+
+function PrintedLinesPanel({ period }: { period: StoredPeriod }) {
+  const lines = period.invoice?.lines ?? [];
+  return (
+    <div className="p-5">
+      {lines.length ? (
+        <ul className="space-y-2 text-sm">
+          {lines.map((line) => (
+            <li key={line.label} className="flex items-center justify-between gap-3 border-b border-border/50 pb-2">
+              <span className="text-muted-foreground">{line.label}</span>
+              <span className="num font-semibold">{money(line.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted-foreground">لم تُقرأ أي بنود أو ضوابط رسمية إضافية.</p>
+      )}
+    </div>
+  );
+}
+
+function BasisPanel({ period: selected }: { period: StoredPeriod }) {
+  return (
+    <div className="p-5">
+      <dl className="max-w-2xl space-y-2 text-sm">
             {selected.platform === "jahez" ? (
               <>
                 <Row label="Order Amount" value={sar(selected.summary.grossSales)} />
@@ -472,10 +572,7 @@ function InvoiceCheckBody({ selected }: { selected: StoredPeriod }) {
                 ) : null}
               </>
             )}
-          </dl>
-          </div>
-        </Section>
-      </section>
+      </dl>
     </div>
   );
 }
@@ -492,13 +589,13 @@ function Row({ label, value }: { label: string; value: string }) {
 const RECONCILIATION_SIGN = { start: "", less: "−", plus: "+", total: "=", residual: "−", info: "" } as const;
 
 /** From the charges behind platform cost % to the platform's invoice, line by line, with anything left over named. */
-function CostReconciliationSection({ period }: { period: StoredPeriod }) {
+function CostReconciliationPanel({ period }: { period: StoredPeriod }) {
   const reconciliation = costReconciliation(period);
   if (!reconciliation) return null;
   const closes = Math.abs(reconciliation.residual) < 0.01;
   return (
-    <Section title="من نسبة التكلفة إلى الفاتورة" summary={closes ? "لا فرق غير مفسّر" : `فرق ${sar(reconciliation.residual)}`} defaultOpen={false}>
-      <div className="space-y-3 p-5">
+    <div className="max-w-3xl space-y-3 p-5">
+        <p className="text-[12.5px] text-muted-foreground">{closes ? "لا فرق غير مفسّر" : `فرق ${sar(reconciliation.residual)}`}</p>
         <table className="w-full border-collapse text-[13px]">
           <tbody>
             {reconciliation.lines.map((line) => (
@@ -531,8 +628,7 @@ function CostReconciliationSection({ period }: { period: StoredPeriod }) {
           </p>
         ) : null}
         <p className="text-[11.5px] leading-5 text-muted-foreground">{PLATFORM_COST_DEFINITION_AR}</p>
-      </div>
-    </Section>
+    </div>
   );
 }
 
@@ -555,7 +651,7 @@ function BalanceRow({ label, value }: { label: string; value: number }) {
 const UNIT_LABELS = { orders: "طلب", sar_base: "أساس ر.س", count: "عدد" } as const;
 
 /** Every summary row of the invoice as printed: what was counted, at what rate, for how much. */
-function InvoiceLinesSection({ period }: { period: StoredPeriod }) {
+function InvoiceLinesPanel({ period }: { period: StoredPeriod }) {
   const lines = period.invoice?.lineDetails ?? [];
   const compensation = lines.find((line) => line.key === "customer_compensation");
   const recalculated = period.platform === "hungerstation" ? period.summary.compensation : undefined;
@@ -567,7 +663,8 @@ function InvoiceLinesSection({ period }: { period: StoredPeriod }) {
     flashDeals && typeof flashRecalculated === "number" ? Math.round((flashRecalculated - flashDeals.amount) * 100) / 100 : null;
 
   return (
-    <Section title="سطور الفاتورة كما وردت" summary={lines.length + " سطر · الكمية والمعدل والمبلغ"} defaultOpen={false}>
+    <div>
+      <p className="px-4 pt-3 text-[12px] text-muted-foreground">{lines.length + " سطر · الكمية والمعدل والمبلغ"}</p>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[600px] text-[13px]">
           <thead className="bg-surface-raised text-[11.5px] text-muted-foreground">
@@ -625,7 +722,7 @@ function InvoiceLinesSection({ period }: { period: StoredPeriod }) {
         ) : null}
       </div>
       <AllocationTable period={period} />
-    </Section>
+    </div>
   );
 }
 
@@ -690,7 +787,7 @@ function AllocationTable({ period }: { period: StoredPeriod }) {
 }
 
 /** «Simple SOA of the Month»: kept apart from the commission total; the advertising invoice checked against the CPC invoice. */
-function StatementSection({ period }: { period: StoredPeriod }) {
+function StatementPanel({ period }: { period: StoredPeriod }) {
   const soa = period.invoice?.statementOfAccount;
   if (!soa) return null;
   const cpc = period.invoice?.cpc;
@@ -707,8 +804,8 @@ function StatementSection({ period }: { period: StoredPeriod }) {
   ];
   const formula = statementFormula(soa);
   return (
-    <Section title="كشف حساب الشهر" summary="كما ورد في الفاتورة · منفصل عن إجمالي العمولة" defaultOpen={false}>
-      <div className="space-y-3 p-5">
+    <div className="max-w-3xl space-y-3 p-5">
+        <p className="text-[12.5px] text-muted-foreground">كما ورد في الفاتورة · منفصل عن إجمالي العمولة</p>
         <dl className="space-y-2 text-sm">
           {rows.map(([label, value, balance]) =>
             typeof value === "number" ? (
@@ -768,7 +865,6 @@ function StatementSection({ period }: { period: StoredPeriod }) {
           إشارة الرصيد كما في كشف المنصة: الموجب مستحق على المطعم للمنصة، والسالب مستحق من المنصة للمطعم.
           فاتورة الخدمات الإعلانية لا تُضاف إلى إجمالي العمولة أو رسوم المنصة.
         </p>
-      </div>
-    </Section>
+    </div>
   );
 }
