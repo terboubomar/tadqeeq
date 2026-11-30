@@ -156,30 +156,29 @@ function PlatformWorkspace({
           </span>
         }
         subtitle="ارفع ملفات الأيام، راجع التغطية والمؤشرات، ثم افتح أي يوم لتدقيق طلباته."
-        aside={<MonthPicker month={month} onChange={setMonth} />}
+        aside={
+          <div className="flex flex-wrap items-center gap-2">
+            <nav aria-label="منصات التوصيل" className="inline-flex gap-0.5 overflow-x-auto rounded-lg bg-muted p-0.5">
+              {OPERATION_PLATFORMS.map((item) => (
+                <Link
+                  key={item.id}
+                  to="/operations/$platform"
+                  params={{ platform: item.id }}
+                  search={{ month }}
+                  aria-current={item.id === platform ? "page" : undefined}
+                  className={cn(
+                    "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                    item.id === platform ? "bg-card font-semibold text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <PlatformIcon platform={item.id} /> {platformLabel(item.id)}
+                </Link>
+              ))}
+            </nav>
+            <MonthPicker month={month} onChange={setMonth} />
+          </div>
+        }
       />
-
-      <nav
-        aria-label="منصات التوصيل"
-        className="flex gap-1.5 overflow-x-auto rounded-xl border border-border bg-card p-1.5"
-      >
-        {OPERATION_PLATFORMS.map((item) => (
-          <Link
-            key={item.id}
-            to="/operations/$platform"
-            params={{ platform: item.id }}
-            search={{ month }}
-            className={cn(
-              "inline-flex h-9 shrink-0 items-center gap-2 rounded-lg px-3 text-[12.5px] font-medium transition-colors",
-              item.id === platform
-                ? "bg-ink text-ink-foreground"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
-            )}
-          >
-            <PlatformIcon platform={item.id} /> {platformLabel(item.id)}
-          </Link>
-        ))}
-      </nav>
 
       {monthQuery.isError ? (
         <ErrorNotice error={monthQuery.error} retry={() => void monthQuery.refetch()} />
@@ -211,15 +210,17 @@ function PlatformWorkspace({
       ) : null}
 
       <section className="overflow-hidden rounded-2xl border border-border bg-card">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-ink px-5 py-4 text-ink-foreground">
-          <div>
-            <h2 className="font-display text-[15px] font-bold">ملفات {monthLabel(month)}</h2>
-            <p className="mt-0.5 text-[11.5px] text-ink-muted">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-5 py-3.5">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 font-display text-[15px] font-bold">
+              ملفات {monthLabel(month)}
+              {monthQuery.isFetching ? <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden /> : null}
+            </h2>
+            <p className="mt-0.5 text-[11.5px] text-muted-foreground">
               ملف لكل يوم · يمكنك اختيار أو سحب عدة أيام معاً · الحد الأقصى <bdi dir="ltr">{MAX_UPLOAD_SIZE_LABEL}</bdi> للملف
             </p>
           </div>
-          {monthQuery.isFetching ? <Loader2 className="size-4 animate-spin text-ink-muted" /> : null}
-        </div>
+            </div>
         {incompleteDays.length ? (
           <div className="flex items-start gap-3 border-b border-border bg-warning/15 px-5 py-3 text-[12px] leading-6">
             <AlertTriangle className="mt-1 size-4 shrink-0 text-warning" />
@@ -259,6 +260,13 @@ function PlatformWorkspace({
                       {source.note} · {count(uploaded.size)} من {count(daysInMonth)} يوم مرفوع
                     </p>
                     <CoverageBar uploaded={uploaded.size} incomplete={[...uploaded.keys()].filter((day) => incomplete.has(day)).length} days={daysInMonth} />
+                    {missingDays(uploaded).length ? (
+                      <p className="mt-2 text-[12px] leading-5 text-destructive">
+                        الأيام الناقصة:{" "}
+                        <span dir="ltr">{missingDays(uploaded).map((day) => String(day).padStart(2, "0") + "/" + month.slice(5, 7)).join("، ")}</span> · صدّرها من بوابة{" "}
+                        {platformLabel(platform)} وارفعها هنا.
+                      </p>
+                    ) : null}
                   </div>
                   {canUpload ? (
                     <DropZone accept={source.accept} disabled={busy} onFiles={(files) => void uploadFiles(source.kind, files)} />
@@ -322,6 +330,12 @@ function PlatformWorkspace({
       {hasData ? <DayPicker platform={platform} history={history} onOpen={openDay} /> : null}
     </div>
   );
+}
+
+/** Days before the last uploaded day that have no file. */
+function missingDays(uploaded: Map<number, string>): number[] {
+  const last = uploaded.size ? Math.max(...uploaded.keys()) : 0;
+  return Array.from({ length: Math.max(0, last - 1) }, (_, index) => index + 1).filter((day) => !uploaded.has(day));
 }
 
 function forecastHint(missingDays: number[], coveredDays: number): string {
@@ -532,29 +546,22 @@ function DayPicker({
   }, [history]);
   if (!days.length) return null;
   return (
-    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-4">
-      <div>
-        <h2 className="font-display text-[15px] font-bold">طلبات يوم</h2>
-        <p className="mt-0.5 text-[11.5px] text-muted-foreground">
-          اختر يوماً لفتح ملفه وطلباته في صفحة مستقلة، أو اضغط على اليوم في التقويم.
-        </p>
-      </div>
-      <select
-        value=""
-        onChange={(event) => event.target.value && onOpen(event.target.value)}
-        aria-label={"اختر يوماً من أيام " + platformLabel(platform)}
-        className="h-10 w-full rounded-lg border border-input bg-background px-3 text-[13px] sm:w-80"
-      >
-        <option value="">اختر اليوم…</option>
-        {days.map((item) => (
-          <option key={item.businessDate} value={item.businessDate}>
-            {item.businessDate}
-            {item.sourceKind === "jahez_adjustments"
-              ? ` · ${count(item.rowCount)} حركة`
-              : ` · ${count(item.summary.orderCount)} طلب · ${sar(item.summary.grossSales)}`}
-          </option>
-        ))}
-      </select>
-    </section>
+    <select
+      value=""
+      onChange={(event) => event.target.value && onOpen(event.target.value)}
+      aria-label={"اختر يوماً من أيام " + platformLabel(platform)}
+      title="افتح ملف اليوم وطلباته في صفحة مستقلة، أو اضغط على اليوم في التقويم"
+      className="h-9 w-full rounded-lg border border-input bg-card px-3 text-[12.5px] sm:w-72"
+    >
+      <option value="">افتح يوماً…</option>
+      {days.map((item) => (
+        <option key={item.businessDate} value={item.businessDate}>
+          {item.businessDate}
+          {item.sourceKind === "jahez_adjustments"
+            ? ` · ${count(item.rowCount)} حركة`
+            : ` · ${count(item.summary.orderCount)} طلب · ${sar(item.summary.grossSales)}`}
+        </option>
+      ))}
+    </select>
   );
 }
