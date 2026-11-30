@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { LogoWordmark } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
-import { emailInToken, HANDOFF_STATE_KEY, loginOriginFor, parseHandoff, type Handoff } from "@/lib/login-host";
+import { appOriginFor, emailInToken, HANDOFF_STATE_KEY, isPlatformHost, loginOriginFor, parseHandoff, type Handoff } from "@/lib/login-host";
 import { NOINDEX } from "@/lib/seo";
 
 export const Route = createFileRoute("/auth-handoff")({
@@ -27,7 +27,10 @@ function trusted(handoff: Handoff): boolean {
   }
   if (handoff.state && expected === handoff.state) return true;
   try {
-    return document.referrer !== "" && new URL(document.referrer).origin === loginOriginFor(window.location.host);
+    if (document.referrer === "") return false;
+    const from = new URL(document.referrer).origin;
+    // Sessions come from the login subdomain, or, on platform.tadqeeq.app, from tadqeeq.app moving a signed-in page.
+    return from === loginOriginFor(window.location.host) || (isPlatformHost(window.location.host) && from === appOriginFor(window.location.host));
   } catch {
     return false;
   }
