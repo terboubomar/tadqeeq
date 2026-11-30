@@ -18,6 +18,7 @@ import { caseFollowUp } from "@/lib/compensation-overview";
 import { getEmailCodeStatus } from "@/lib/email-signin.functions";
 import { needsMfaCode } from "@/lib/mfa";
 import { isOpsHost } from "@/lib/ops";
+import { moveSignedInPageToPlatform } from "@/lib/platform-move";
 import { PRODUCTS, productPageTitle } from "@/lib/products";
 import { NOINDEX } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ export const Route = createFileRoute("/compensation")({
   ssr: false,
   beforeLoad: async ({ location }) => {
     if (isOpsHost(window.location.host)) throw redirect({ to: "/ops" });
+    await moveSignedInPageToPlatform(location.href);
     const supabase = await loadSupabase();
     const { data, error } = await supabase.auth.getUser();
     const back = { next: location.href };

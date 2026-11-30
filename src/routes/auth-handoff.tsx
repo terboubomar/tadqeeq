@@ -6,6 +6,7 @@ import { LogoWordmark } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { emailInToken, HANDOFF_STATE_KEY, loginOriginFor, parseHandoff, type Handoff } from "@/lib/login-host";
+import { isPlatformHost, mainOriginFor } from "@/lib/platform-host";
 import { NOINDEX } from "@/lib/seo";
 
 export const Route = createFileRoute("/auth-handoff")({
@@ -27,14 +28,17 @@ function trusted(handoff: Handoff): boolean {
   }
   if (handoff.state && expected === handoff.state) return true;
   try {
-    return document.referrer !== "" && new URL(document.referrer).origin === loginOriginFor(window.location.host);
+    if (document.referrer === "") return false;
+    const from = new URL(document.referrer).origin;
+    // Sessions come from the login subdomain, or, on platform.tadqeeq.app, from tadqeeq.app moving a signed-in page.
+    return from === loginOriginFor(window.location.host) || (isPlatformHost(window.location.host) && from === mainOriginFor(window.location.host));
   } catch {
     return false;
   }
 }
 
 /**
- * Opened by login.tadqeeq.app after signing in: stores the session here and opens the app. A handoff that did
+ * Opened by login.tadqeeq.app after signing in (or by tadqeeq.app moving a signed-in page to platform.tadqeeq.app): stores the session here and opens the app. A handoff that did
  * not come from this tab's sign-in (a link from somewhere else) asks the person to confirm the account first,
  * so nobody can be signed into an account that is not theirs by following a link.
  */

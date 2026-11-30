@@ -44,6 +44,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { isLoginHost } from "@/lib/login-host";
+import { isPlatformHost } from "@/lib/platform-host";
 import { isOpsHost } from "@/lib/ops";
 import { getRequestHost } from "@/lib/ops.functions";
 import { orderBasedPlans, type PublicPlan } from "@/lib/plans";
@@ -69,6 +70,8 @@ export const Route = createFileRoute("/")({
   beforeLoad: async ({ location }) => {
     const host = typeof window !== "undefined" ? window.location.host : await getRequestHost();
     if (isOpsHost(host)) throw redirect({ to: "/ops" });
+    // platform.tadqeeq.app is the signed-in app; its first page is the dashboard (the homepage stays on tadqeeq.app).
+    if (isPlatformHost(host)) throw redirect({ to: "/dashboard" });
     // login.tadqeeq.app opens straight on sign-in (or sign-up with ?mode=signup).
     if (isLoginHost(host)) {
       const mode = (location.search as Record<string, unknown>)["mode"];

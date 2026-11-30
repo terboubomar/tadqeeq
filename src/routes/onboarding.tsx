@@ -16,14 +16,16 @@ import { needsMfaCode } from "@/lib/mfa";
 import { companyProfileErrors, type CompanyProfileField, type CompanyProfileInput, type OnboardingRecord } from "@/lib/onboarding";
 import { getMyOnboarding, saveCompanyProfile } from "@/lib/onboarding.functions";
 import { isOpsHost } from "@/lib/ops";
+import { moveSignedInPageToPlatform } from "@/lib/platform-move";
 import { NOINDEX } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/onboarding")({
   ssr: false,
   // The same sign-in checks as the app itself: a session that still owes a code finishes it on /auth first.
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     if (isOpsHost(window.location.host)) throw redirect({ to: "/ops" });
+    await moveSignedInPageToPlatform(location.href);
     const client = await loadSupabase();
     const { data, error } = await client.auth.getUser();
     if (error || !data.user) throw redirect({ to: "/auth" });

@@ -1,11 +1,13 @@
 /**
- * Sign-in and sign-up live on login.tadqeeq.app; the app stays on tadqeeq.app.
+ * Sign-in and sign-up live on login.tadqeeq.app; the app runs on platform.tadqeeq.app (see platform-host), and on
+ * tadqeeq.app before that move or when it is switched off.
  *
  * Supabase keeps the session in the browser per origin, so after signing in (password, then the emailed code or
  * the authenticator code) login.tadqeeq.app hands the session to tadqeeq.app once: it opens
  * tadqeeq.app/auth-handoff with the tokens in the URL fragment (never sent to a server), drops its own copy, and
  * the app stores the session and opens the dashboard. Email links (confirm, reset) still point at tadqeeq.app.
  */
+import { baseDomain, isPlatformHost, loginHandsToPlatform } from "./platform-host";
 import { safeNextPath } from "./redirects";
 
 /** Sends tadqeeq.app/auth to login.tadqeeq.app. Turned on when login.tadqeeq.app was connected (Oct 2026). */
@@ -20,19 +22,23 @@ export function isLoginHost(host: string): boolean {
   return hostname(host).startsWith("login.");
 }
 
-/** Whether /auth on this host should forward to the login subdomain. */
+/** Whether /auth on this host should forward to the login subdomain (the main domain and platform.tadqeeq.app). */
 export function usesLoginSubdomain(host: string, live = LOGIN_SUBDOMAIN_LIVE): boolean {
-  return live && MAIN_HOSTS.includes(hostname(host));
+  return live && (MAIN_HOSTS.includes(hostname(host)) || (isPlatformHost(host) && MAIN_HOSTS.includes(baseDomain(host))));
 }
 
-/** login.tadqeeq.app for tadqeeq.app or www.tadqeeq.app. */
+/** login.tadqeeq.app for tadqeeq.app, www.tadqeeq.app or platform.tadqeeq.app. */
 export function loginOriginFor(host: string): string {
-  return `https://login.${hostname(host).replace(/^www\./, "")}`;
+  return `https://login.${baseDomain(host)}`;
 }
 
-/** The app a login host hands over to: login.tadqeeq.app → https://tadqeeq.app (keeping a dev port). */
-export function appOriginFor(loginHost: string, protocol = "https:"): string {
-  return `${protocol}//${loginHost.toLowerCase().replace(/^login\./, "")}`;
+/**
+ * The app a login host hands over to: login.tadqeeq.app → https://platform.tadqeeq.app once the platform subdomain
+ * is live (https://tadqeeq.app before), and login.localhost:4173 → http://localhost:4173 in development.
+ */
+export function appOriginFor(loginHost: string, protocol = "https:", platformLive?: boolean): string {
+  const base = loginHost.toLowerCase().replace(/^login\./, "");
+  return loginHandsToPlatform(loginHost, platformLive) ? `${protocol}//platform.${base}` : `${protocol}//${base}`;
 }
 
 export interface LoginSearch {

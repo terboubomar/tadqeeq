@@ -21,6 +21,8 @@ describe("login subdomain", () => {
     expect(usesLoginSubdomain("tadqeeq.app", true)).toBe(true);
     expect(usesLoginSubdomain("www.tadqeeq.app", true)).toBe(true);
     expect(usesLoginSubdomain("tadqeeq.app", false)).toBe(false);
+    expect(usesLoginSubdomain("platform.tadqeeq.app", true)).toBe(true);
+    expect(usesLoginSubdomain("platform.localhost:4173", true)).toBe(false);
     for (const host of ["login.tadqeeq.app", "ops.tadqeeq.app", "localhost:4173", "id-preview--x.lovable.app"]) {
       expect(usesLoginSubdomain(host, true)).toBe(false);
     }
@@ -30,7 +32,10 @@ describe("login subdomain", () => {
     expect(isLoginHost("login.tadqeeq.app")).toBe(true);
     expect(isLoginHost("tadqeeq.app")).toBe(false);
     expect(loginOriginFor("www.tadqeeq.app")).toBe("https://login.tadqeeq.app");
-    expect(appOriginFor("login.tadqeeq.app")).toBe("https://tadqeeq.app");
+    expect(loginOriginFor("platform.tadqeeq.app")).toBe("https://login.tadqeeq.app");
+    // Once platform.tadqeeq.app is live the login subdomain hands sessions to it; before, to the main domain.
+    expect(appOriginFor("login.tadqeeq.app")).toBe("https://platform.tadqeeq.app");
+    expect(appOriginFor("login.tadqeeq.app", "https:", false)).toBe("https://tadqeeq.app");
     expect(appOriginFor("login.localhost:4173", "http:")).toBe("http://localhost:4173");
   });
 

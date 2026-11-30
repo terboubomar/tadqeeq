@@ -21,6 +21,7 @@ import {
   usesLoginSubdomain,
   type LoginSearch,
 } from "@/lib/login-host";
+import { forgetBrowserSession } from "@/lib/platform-move";
 import { safeNextPath } from "@/lib/redirects";
 
 export const Route = createFileRoute("/auth")({
@@ -58,20 +59,14 @@ function toLoginSubdomain(search: LoginSearch): string {
 }
 
 /**
- * On login.tadqeeq.app: give the signed-in session to tadqeeq.app and forget it here, so only the app keeps
- * (and refreshes) it.
+ * On login.tadqeeq.app: give the signed-in session to the app (platform.tadqeeq.app) and forget it here, so only the
+ * app keeps (and refreshes) it.
  */
 async function handOffToApp(next: string | undefined, state: string | undefined) {
   const { data } = await supabase.auth.getSession();
   const session = data.session;
   if (!session) return;
-  await supabase.auth.stopAutoRefresh();
-  const storageKey = (supabase.auth as unknown as { storageKey?: string }).storageKey ?? "";
-  try {
-    for (const key of Object.keys(localStorage)) if (storageKey && key.startsWith(storageKey)) localStorage.removeItem(key);
-  } catch {
-    // Storage blocked: nothing kept here to clear.
-  }
+  await forgetBrowserSession(supabase);
   window.location.replace(
     handoffUrl(appOriginFor(window.location.host, window.location.protocol), {
       accessToken: session.access_token,
