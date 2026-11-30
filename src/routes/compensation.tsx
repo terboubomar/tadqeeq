@@ -16,9 +16,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadSupabase } from "@/integrations/supabase/lazy-client";
 import { caseFollowUp } from "@/lib/compensation-overview";
 import { getEmailCodeStatus } from "@/lib/email-signin.functions";
-import { isLoginHost, platformOriginFor, usesPlatformSubdomain } from "@/lib/login-host";
 import { needsMfaCode } from "@/lib/mfa";
 import { isOpsHost } from "@/lib/ops";
+import { moveSignedInPageToPlatform } from "@/lib/platform-move";
 import { PRODUCTS, productPageTitle } from "@/lib/products";
 import { NOINDEX } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -28,9 +28,7 @@ export const Route = createFileRoute("/compensation")({
   ssr: false,
   beforeLoad: async ({ location }) => {
     if (isOpsHost(window.location.host)) throw redirect({ to: "/ops" });
-    if (isLoginHost(window.location.host) || usesPlatformSubdomain(window.location.host)) {
-      throw redirect({ href: platformOriginFor(window.location.host, window.location.protocol) + location.href });
-    }
+    await moveSignedInPageToPlatform(location.href);
     const supabase = await loadSupabase();
     const { data, error } = await supabase.auth.getUser();
     const back = { next: location.href };

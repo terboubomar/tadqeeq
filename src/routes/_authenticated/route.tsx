@@ -6,8 +6,8 @@ import { WorkspaceAccessProvider } from "@/components/WorkspaceAccessProvider";
 import { loadSupabase } from "@/integrations/supabase/lazy-client";
 import { getEmailCodeStatus } from "@/lib/email-signin.functions";
 import { needsMfaCode } from "@/lib/mfa";
-import { isLoginHost, platformOriginFor, usesPlatformSubdomain } from "@/lib/login-host";
 import { isOpsHost } from "@/lib/ops";
+import { moveSignedInPageToPlatform } from "@/lib/platform-move";
 import { NOINDEX } from "@/lib/seo";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -16,9 +16,7 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async ({ location }) => {
     if (isOpsHost(window.location.host)) throw redirect({ to: "/ops" });
     // Core products run on platform.tadqeeq.app (not login.tadqeeq.app or the marketing host).
-    if (isLoginHost(window.location.host) || usesPlatformSubdomain(window.location.host)) {
-      throw redirect({ href: platformOriginFor(window.location.host, window.location.protocol) + location.href });
-    }
+    await moveSignedInPageToPlatform(location.href);
     const supabase = await loadSupabase();
     const { data, error } = await supabase.auth.getUser();
     // Come back to the same page after signing in (e.g. an upload link from an AI assistant).

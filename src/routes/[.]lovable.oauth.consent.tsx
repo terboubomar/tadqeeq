@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { loadSupabase } from "@/integrations/supabase/lazy-client";
 import { approveAssistantLink } from "@/lib/assistant-link.functions";
 import { getEmailCodeStatus } from "@/lib/email-signin.functions";
+import { moveSignedInPageToPlatform } from "@/lib/platform-move";
 import { consentNeedsSignInStep, EMAIL_CODE_REQUIRED_MESSAGE, MFA_REQUIRED_MESSAGE } from "@/lib/mfa";
 
 type OAuthResult = { data: { redirect_url?: string; redirect_to?: string; client?: { name?: string } } | null; error: { message: string } | null };
@@ -24,6 +25,8 @@ export const Route = createFileRoute("/.lovable/oauth/consent")({
   }),
   beforeLoad: async ({ search, location }) => {
     if (!search.authorization_id) throw new Error("Missing authorization_id");
+    // Approving runs where the session is kept: platform.tadqeeq.app.
+    await moveSignedInPageToPlatform(location.pathname + location.searchStr);
     const supabase = await loadSupabase();
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/auth", search: { next: location.pathname + location.searchStr } });
