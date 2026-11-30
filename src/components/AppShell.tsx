@@ -13,26 +13,19 @@ import { SuiteSwitch } from "@/components/SuiteSwitch";
 import { WorkspaceSwitcher } from "@/components/WorkspaceSwitcher";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { AI_UI_ENABLED } from "@/lib/ai/config";
 import { buildPeriodExceptions, summarizeExceptions } from "@/lib/exceptions";
 import { arabicDate, count, sar } from "@/lib/format";
 import { latestPeriod, useSelectedPeriod } from "@/lib/use-period";
 import { ordersMonthLabel } from "@/lib/plans";
-import { PLATFORM_BRANDS, PLATFORM_KEYS, type PlatformKey } from "@/lib/platforms";
+import { PLATFORM_BRANDS, type PlatformKey } from "@/lib/platforms";
 import { cn } from "@/lib/utils";
 import { PRODUCTS, type ProductKey } from "@/lib/products";
 import { WORKSPACE_ROLE_LABELS, type WorkspacePermission } from "@/lib/workspace-access";
 import { LogoWordmark } from "@/components/brand/Logo";
-import { PlatformIcon } from "@/components/brand/PlatformLogo";
 import { NotificationBell, UserMenu, type AppNotice } from "@/components/dash/TopBarMenus";
+import { PathDivider, PeriodSegment, PeriodSteps, PlatformSegment, QuickJump } from "@/components/HeaderContext";
 import { PeriodLoadError } from "@/components/workspace/PeriodFeedback";
 import { periodErrorBlocksRoute, periodViewState } from "@/lib/period-view-state";
 
@@ -138,7 +131,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   // A platform picked in the top bar that has no saved period yet (otherwise the selected period decides).
   const [emptyPlatform, setEmptyPlatform] = useState<PlatformKey | null>(null);
   const activePlatform: PlatformKey = emptyPlatform ?? selected?.platform ?? "hungerstation";
-  const platformPeriods = periods.filter((period) => period.platform === activePlatform);
   const showPeriod = selected && !emptyPlatform ? selected : null;
 
   useEffect(() => {
@@ -249,6 +241,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate({ to: "/auth", replace: true });
   }
 
+  const jumpPages = visibleItems
+    .filter((item) => !item.locked)
+    .map((item) => ({
+      to: item.to,
+      label: item.label,
+      hint: item.hint,
+      badge: item.to === "/exceptions" && (exceptionSummary?.openCount ?? 0) > 0 ? `${count(exceptionSummary?.openCount ?? 0)} مفتوحة` : undefined,
+    }));
+
   const badgeFor = (to: string) =>
     to === "/exceptions" && (exceptionSummary?.openCount ?? 0) > 0
       ? String(exceptionSummary?.openCount ?? 0)
@@ -294,8 +295,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </aside>
           ) : (
             <aside className="flex h-full w-[260px] flex-col pb-4 pt-5">
-              <div className="px-3">
+              <div className="space-y-3 px-3">
                 <AppNavBrand />
+                <SuiteSwitch current="mizan" tone="dark" />
               </div>
               <div className="mt-5 min-h-0 flex-1 overflow-y-auto px-3 pb-4 [mask-image:linear-gradient(to_bottom,black_calc(100%-2rem),transparent)] [scrollbar-color:var(--ink-2)_transparent] [scrollbar-width:thin]">
                 <AppNavList groups={visibleGroups} pathname={pathname} badgeFor={badgeFor} />
@@ -310,7 +312,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main id="client-content" className="min-w-0 flex-1">
           <header
             data-noprint
-            className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b border-border bg-background/90 px-3 py-2.5 backdrop-blur-md sm:gap-2.5 sm:px-5"
+            className="sticky top-0 z-20 flex min-h-[60px] items-center gap-2 border-b border-border bg-background/90 px-3 py-2.5 backdrop-blur-md sm:gap-2.5 sm:px-5"
           >
             <Button
               variant="outline"
@@ -318,7 +320,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               type="button"
               onClick={toggleSidebar}
               aria-label={sidebarHidden ? "إظهار القائمة الجانبية" : "إخفاء القائمة الجانبية"}
-                className="hidden size-8 shrink-0 place-items-center rounded-[7px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted min-[881px]:grid"
+                className="hidden size-9 shrink-0 place-items-center rounded-[10px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted min-[881px]:grid"
             >
               {sidebarHidden ? <PanelRightOpen className="size-4" /> : <PanelRightClose className="size-4" />}
             </Button>
@@ -329,84 +331,39 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => setMenuOpen(true)}
               aria-label="القائمة"
               aria-expanded={menuOpen}
-              className="grid size-8 shrink-0 place-items-center rounded-[7px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted min-[881px]:hidden"
+              className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted min-[881px]:hidden"
             >
               <Menu className="size-4" />
             </Button>
-            <SuiteSwitch current="mizan" />
-            <WorkspaceSwitcher />
-            {can("periods.read") && !locked ? (
-              <>
-                <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="max-md:hidden">المنصة</span>
-                  <Select value={activePlatform} onValueChange={(value) => choosePlatform(value as PlatformKey)}>
-                    <SelectTrigger aria-label="المنصة" className="h-8 w-auto gap-1.5 bg-card px-2.5 text-[13px] sm:min-w-[132px]">
-                      <div className="flex items-center gap-1.5 whitespace-nowrap">
-                        <PlatformIcon platform={activePlatform} className="size-4 rounded" />
-                        <span className="max-sm:hidden">{PLATFORM_BRANDS[activePlatform].name}</span>
-                      </div>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {PLATFORM_KEYS.map((key) => {
-                        const saved = periods.filter((period) => period.platform === key).length;
-                        return (
-                          <SelectItem key={key} value={key}>
-                            <span className="inline-flex items-center gap-2">
-                              <PlatformIcon platform={key} className="size-4 rounded" />
-                              {PLATFORM_BRANDS[key].name}
-                              <span className="num text-[11px] text-muted-foreground">
-                                {saved ? `${count(saved)} فترة` : "لا توجد فترات"}
-                              </span>
-                            </span>
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                </label>
+            {/* Where you are, as one path: company › platform › period, with the previous / next period beside it. */}
+            <nav
+              aria-label="الشركة والمنصة والفترة"
+              className="flex h-10 min-w-0 flex-1 items-center gap-0.5 rounded-xl border border-border bg-card p-1 shadow-[0_1px_2px_oklch(0.24_0.012_70/0.05)] md:flex-none"
+            >
+              <WorkspaceSwitcher variant="segment" />
+              {can("periods.read") && !locked ? (
+                <>
+                  <PathDivider />
+                  <PlatformSegment active={activePlatform} periods={periods} onChoose={choosePlatform} />
+                  <PathDivider />
+                  <PeriodSegment
+                    active={activePlatform}
+                    selected={showPeriod}
+                    periods={periods}
+                    canUpload={can("imports.create")}
+                    onChoosePlatform={choosePlatform}
+                    onSelect={select}
+                  />
+                  <PeriodSteps selected={showPeriod} periods={periods} onSelect={select} />
+                </>
+              ) : null}
+            </nav>
 
-                {showPeriod ? (
-                  <>
-                    <label className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
-                      <span className="max-sm:hidden">الفترة</span>
-                      <Select value={showPeriod.id} onValueChange={select}>
-                        <SelectTrigger aria-label="الفترة" className="h-8 w-[160px] min-w-0 max-w-full bg-card text-[13px] sm:w-[220px]">
-                          <SelectValue placeholder="اختر الفترة" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {platformPeriods.map((period) => (
-                            <SelectItem key={period.id} value={period.id}>
-                              {period.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </label>
+            <span className="flex-1 max-md:hidden" />
 
-                    <span className="num rounded-[7px] border border-input bg-card px-2.5 py-1.5 text-[12px] text-foreground/80 max-lg:hidden">
-                      {arabicDate(showPeriod.period_start)} — {arabicDate(showPeriod.period_end)}
-                    </span>
-                  </>
-                ) : can("imports.create") ? (
-                  <Link
-                    to="/import"
-                    search={{ platform: activePlatform }}
-                    className="min-w-0 truncate rounded-[7px] border border-dashed border-primary/60 bg-card px-2.5 py-1.5 text-[12.5px] font-medium text-primary-text hover:bg-secondary/60"
-                  >
-                    <span className="max-sm:hidden">لا توجد فترات لـ{PLATFORM_BRANDS[activePlatform].name} · </span>ارفع أول فترة
-                  </Link>
-                ) : (
-                  <span className="min-w-0 truncate text-[12.5px] text-muted-foreground">
-                    لا توجد فترات لـ{PLATFORM_BRANDS[activePlatform].name}
-                  </span>
-                )}
-              </>
-            ) : null}
-
-            <span className="flex-1" />
-
+            <QuickJump pages={jumpPages} periods={can("periods.read") && !locked ? periods : []} onSelectPeriod={select} />
             {can("imports.create") ? (
-              <Button asChild size="sm">
+              <Button asChild size="sm" className="h-9 rounded-[10px] max-sm:w-9 max-sm:px-0">
                 <Link to="/import" search={{ platform: activePlatform }} title={"رفع بيانات " + PLATFORM_BRANDS[activePlatform].name}>
                   <Upload className="size-3.5" />
                   <span className="sr-only sm:hidden">رفع البيانات</span>
@@ -467,8 +424,9 @@ export function AppShell({ children }: { children: ReactNode }) {
         >
           <SheetTitle className="sr-only">القائمة</SheetTitle>
           <SheetDescription className="sr-only">أقسام تدقيق</SheetDescription>
-          <div className="px-3 pt-5">
+          <div className="space-y-3 px-3 pt-5">
             <AppNavBrand onNavigate={() => setMenuOpen(false)} />
+            <SuiteSwitch current="mizan" tone="dark" />
           </div>
           <div className="mt-6 min-h-0 flex-1 overflow-y-auto px-3 pb-4">
             <AppNavList groups={visibleGroups} pathname={pathname} badgeFor={badgeFor} onNavigate={() => setMenuOpen(false)} />
