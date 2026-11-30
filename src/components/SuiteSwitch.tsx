@@ -8,8 +8,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { useWorkspaceAccess } from "@/components/WorkspaceAccessProvider";
 import { SUITE_ORDER, SUITES, suiteAccess, type SuiteKey } from "@/lib/suites";
 
-/** Header switch between «ميزان» and «استرداد», for subscribed clients who can open both. */
-export function SuiteSwitch({ current }: { current: SuiteKey }) {
+/**
+ * Switch between «ميزان» and «استرداد», for subscribed clients who can open both: in a light header, or ("dark")
+ * full width at the top of the ink sidebar.
+ */
+export function SuiteSwitch({ current, tone = "light" }: { current: SuiteKey; tone?: "light" | "dark" }) {
   const { context, can } = useWorkspaceAccess();
   const access = suiteAccess({ ...context, can });
   if (!access.subscribed || !access.mizan || !access.istirdad) return null;
@@ -17,11 +20,24 @@ export function SuiteSwitch({ current }: { current: SuiteKey }) {
   return (
     <DropdownMenu dir="rtl">
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="sm" className="hidden h-8 gap-1.5 bg-card px-2.5 font-semibold sm:inline-flex" aria-label="تبديل المنصة">
-          <SuiteIcon suite={current} />
-          {SUITES[current].name}
-          <ChevronDown className="size-3.5 text-muted-foreground" />
-        </Button>
+        {tone === "dark" ? (
+          <button
+            type="button"
+            aria-label="تبديل المنصة"
+            className="flex w-full items-center gap-2 rounded-lg bg-ink-2 px-3 py-2 text-[13px] font-semibold text-ink-foreground transition-colors hover:bg-ink-2/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+          >
+            {current === "mizan" ? <MizanMark className="size-4 text-primary" /> : <HandCoins className="size-3.5 text-primary" />}
+            <span className="flex-1 text-start">{SUITES[current].name}</span>
+            <span className="text-[11px] font-normal text-ink-muted">تبديل</span>
+            <ChevronDown className="size-3.5 text-ink-muted" />
+          </button>
+        ) : (
+          <Button variant="outline" size="sm" className="hidden h-8 gap-1.5 bg-card px-2.5 font-semibold sm:inline-flex" aria-label="تبديل المنصة">
+            <SuiteIcon suite={current} />
+            {SUITES[current].name}
+            <ChevronDown className="size-3.5 text-muted-foreground" />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64 text-start">
         <DropdownMenuLabel className="text-xs text-muted-foreground">المنصات</DropdownMenuLabel>

@@ -95,7 +95,8 @@ function useWorkspaceTabSync(currentWorkspaceId: string) {
   }, [currentWorkspaceId, queryClient]);
 }
 
-export function WorkspaceSwitcher() {
+/** "segment": drawn as the first part of the header path (borderless, the company's initial as its mark). */
+export function WorkspaceSwitcher({ variant = "button" }: { variant?: "button" | "segment" } = {}) {
   const { context } = useWorkspaceAccess();
   const [dialog, setDialog] = useState<null | "create" | "rename" | "delete">(null);
   const [name, setName] = useState("");
@@ -175,11 +176,25 @@ export function WorkspaceSwitcher() {
     <>
       <DropdownMenu dir="rtl">
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className="h-8 max-w-[210px] gap-1.5 bg-card px-2.5 font-medium" aria-label="تغيير الشركة">
-            <Building2 className="size-3.5 shrink-0 text-primary" />
-            <span className="truncate">{context.workspaceName}</span>
-            <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
-          </Button>
+          {variant === "segment" ? (
+            <button
+              type="button"
+              aria-label={"الشركة: " + context.workspaceName}
+              className="inline-flex h-8 min-w-0 max-w-[190px] items-center gap-1.5 rounded-[9px] px-2 text-[13px] font-semibold transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:hidden"
+            >
+              <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-md bg-ink text-[10.5px] font-bold text-primary">
+                {context.workspaceName.trim().charAt(0) || "؟"}
+              </span>
+              <span className="truncate">{context.workspaceName}</span>
+              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+            </button>
+          ) : (
+            <Button variant="outline" size="sm" className="h-8 max-w-[210px] gap-1.5 bg-card px-2.5 font-medium" aria-label="تغيير الشركة">
+              <Building2 className="size-3.5 shrink-0 text-primary" />
+              <span className="truncate">{context.workspaceName}</span>
+              <ChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
+            </Button>
+          )}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72 text-start">
           <DropdownMenuLabel className="pb-0.5 text-xs text-muted-foreground">الشركات</DropdownMenuLabel>

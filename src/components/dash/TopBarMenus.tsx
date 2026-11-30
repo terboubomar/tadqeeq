@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Bell, ChevronDown, CreditCard, LogOut, ShieldCheck, Users, type LucideIcon } from "lucide-react";
+import { Bell, CreditCard, LogOut, ShieldCheck, Users, type LucideIcon } from "lucide-react";
 
 import {
   DropdownMenu,
@@ -36,7 +36,7 @@ export function NotificationBell({ notices }: { notices: AppNotice[] }) {
         <button
           type="button"
           aria-label={urgent ? `التنبيهات (${urgent})` : "التنبيهات"}
-          className="relative grid size-8 shrink-0 place-items-center rounded-[7px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted"
+          className="relative grid size-9 shrink-0 place-items-center rounded-[10px] border border-input bg-card text-foreground/80 transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Bell className="size-4" />
           {urgent ? (
@@ -105,13 +105,13 @@ export function UserMenu({
   return (
     <DropdownMenu dir="rtl">
       <DropdownMenuTrigger asChild>
-        <button type="button" className="flex shrink-0 items-center gap-2 rounded-[9px] px-1.5 py-1 text-start transition-colors hover:bg-muted">
-          <span className="grid size-8 place-items-center rounded-full bg-ink text-[13px] font-bold text-primary">{initial}</span>
-          <span className="hidden min-w-0 leading-tight md:block">
-            <span className="block max-w-[150px] truncate text-[13px] font-semibold">{name}</span>
-            <span className="block max-w-[150px] truncate text-[11px] text-muted-foreground">{role}</span>
-          </span>
-          <ChevronDown className="hidden size-3.5 text-muted-foreground md:block" />
+        <button
+          type="button"
+          title={`${name} · ${role}`}
+          aria-label={`حسابي: ${name}، ${role}`}
+          className="grid size-9 shrink-0 place-items-center rounded-full transition-shadow hover:ring-2 hover:ring-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="grid size-9 place-items-center rounded-full bg-ink text-[14px] font-bold text-primary">{initial}</span>
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
