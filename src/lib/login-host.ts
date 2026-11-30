@@ -1,18 +1,23 @@
 /**
- * Sign-in and sign-up live on login.tadqeeq.app; the app stays on tadqeeq.app.
+ * Sign-in and sign-up live on login.tadqeeq.app; the core products live on platform.tadqeeq.app,
+ * while marketing pages stay on tadqeeq.app.
  *
  * Supabase keeps the session in the browser per origin, so after signing in (password, then the emailed code or
- * the authenticator code) login.tadqeeq.app hands the session to tadqeeq.app once: it opens
- * tadqeeq.app/auth-handoff with the tokens in the URL fragment (never sent to a server), drops its own copy, and
- * the app stores the session and opens the dashboard. Email links (confirm, reset) still point at tadqeeq.app.
+ * the authenticator code) login.tadqeeq.app hands the session to platform.tadqeeq.app once: it opens
+ * platform.tadqeeq.app/auth-handoff with the tokens in the URL fragment (never sent to a server), drops its own copy,
+ * and the platform stores the session and opens the dashboard. Email links (confirm, reset) still point at tadqeeq.app.
  */
 import { safeNextPath } from "./redirects";
 
 /** Sends tadqeeq.app/auth to login.tadqeeq.app. Turned on when login.tadqeeq.app was connected (Oct 2026). */
 export const LOGIN_SUBDOMAIN_LIVE = true;
 
+/** Sends signed-in core product traffic to platform.tadqeeq.app. */
+export const PLATFORM_SUBDOMAIN_LIVE = true;
+
 /** The production hosts whose /auth moves to the login subdomain. Previews and local dev keep /auth in place. */
 const MAIN_HOSTS = ["tadqeeq.app", "www.tadqeeq.app"];
+const PLATFORM_HOST = "platform.tadqeeq.app";
 
 const hostname = (host: string) => host.toLowerCase().split(":")[0] ?? "";
 
@@ -20,19 +25,36 @@ export function isLoginHost(host: string): boolean {
   return hostname(host).startsWith("login.");
 }
 
+export function isPlatformHost(host: string): boolean {
+  return hostname(host).startsWith("platform.");
+}
+
 /** Whether /auth on this host should forward to the login subdomain. */
 export function usesLoginSubdomain(host: string, live = LOGIN_SUBDOMAIN_LIVE): boolean {
+  const h = hostname(host);
+  return live && (MAIN_HOSTS.includes(h) || h === PLATFORM_HOST);
+}
+
+/** Whether core product routes on this host should forward to platform.tadqeeq.app. */
+export function usesPlatformSubdomain(host: string, live = PLATFORM_SUBDOMAIN_LIVE): boolean {
   return live && MAIN_HOSTS.includes(hostname(host));
 }
 
-/** login.tadqeeq.app for tadqeeq.app or www.tadqeeq.app. */
+/** login.tadqeeq.app for tadqeeq.app, www.tadqeeq.app, or platform.tadqeeq.app. */
 export function loginOriginFor(host: string): string {
-  return `https://login.${hostname(host).replace(/^www\./, "")}`;
+  return `https://login.${hostname(host).replace(/^(?:www|platform|login)\./, "")}`;
 }
 
-/** The app a login host hands over to: login.tadqeeq.app → https://tadqeeq.app (keeping a dev port). */
+/** The main marketing site origin: login.tadqeeq.app → https://tadqeeq.app (keeping a dev port). */
 export function appOriginFor(loginHost: string, protocol = "https:"): string {
-  return `${protocol}//${loginHost.toLowerCase().replace(/^login\./, "")}`;
+  return `${protocol}//${loginHost.toLowerCase().replace(/^(?:login|platform)\./, "")}`;
+}
+
+/** The core-products origin: login.tadqeeq.app or tadqeeq.app → https://platform.tadqeeq.app when live. */
+export function platformOriginFor(host: string, protocol = "https:", live = PLATFORM_SUBDOMAIN_LIVE): string {
+  const base = hostname(host).replace(/^(?:www|login|platform)\./, "");
+  if (live && base === "tadqeeq.app") return `https://${PLATFORM_HOST}`;
+  return appOriginFor(host, protocol);
 }
 
 export interface LoginSearch {

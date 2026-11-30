@@ -9,7 +9,7 @@
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
 - Password sign-ins require a per-session 6-digit email code (email_signin_codes + private.email_code_satisfied, checked in server-auth and the _authenticated gate); why: second step without an authenticator app.
-- Sign-in and sign-up live on login.tadqeeq.app; tadqeeq.app/auth forwards there and the session returns via /auth-handoff (src/lib/login-host.ts, LOGIN_SUBDOMAIN_LIVE); why: dedicated login host without moving the app off its domain.
+- Sign-in and sign-up live on login.tadqeeq.app and signed-in core products live on platform.tadqeeq.app; /auth forwards to login.tadqeeq.app, the session hands off to platform.tadqeeq.app/auth-handoff, and core product routes on tadqeeq.app forward to platform.tadqeeq.app (src/lib/login-host.ts, LOGIN_SUBDOMAIN_LIVE, PLATFORM_SUBDOMAIN_LIVE); why: separate marketing, login, and platform hosts cleanly.
 
 ## Project operating rules
 

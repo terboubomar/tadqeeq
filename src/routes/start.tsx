@@ -9,6 +9,7 @@ import { MizanMark } from "@/components/brand/SuiteMarks";
 import { useWorkspaceAccess, WorkspaceAccessProvider } from "@/components/WorkspaceAccessProvider";
 import { supabase } from "@/integrations/supabase/client";
 import { loadSupabase } from "@/integrations/supabase/lazy-client";
+import { isLoginHost, platformOriginFor, usesPlatformSubdomain } from "@/lib/login-host";
 import { isOpsHost } from "@/lib/ops";
 import { NOINDEX } from "@/lib/seo";
 import { startDestination, SUITE_ORDER, SUITES, suiteAccess, type SuiteKey } from "@/lib/suites";
@@ -16,8 +17,11 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/start")({
   ssr: false,
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     if (isOpsHost(window.location.host)) throw redirect({ to: "/ops" });
+    if (isLoginHost(window.location.host) || usesPlatformSubdomain(window.location.host)) {
+      throw redirect({ href: platformOriginFor(window.location.host, window.location.protocol) + location.href });
+    }
     const { data, error } = await (await loadSupabase()).auth.getUser();
     if (error || !data.user) throw redirect({ to: "/auth" });
     return { user: data.user };

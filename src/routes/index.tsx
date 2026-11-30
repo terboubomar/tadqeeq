@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { isLoginHost } from "@/lib/login-host";
+import { isLoginHost, isPlatformHost } from "@/lib/login-host";
 import { isOpsHost } from "@/lib/ops";
 import { getRequestHost } from "@/lib/ops.functions";
 import { orderBasedPlans, type PublicPlan } from "@/lib/plans";
@@ -69,6 +69,7 @@ export const Route = createFileRoute("/")({
   beforeLoad: async ({ location }) => {
     const host = typeof window !== "undefined" ? window.location.host : await getRequestHost();
     if (isOpsHost(host)) throw redirect({ to: "/ops" });
+    if (isPlatformHost(host)) throw redirect({ to: "/start" });
     // login.tadqeeq.app opens straight on sign-in (or sign-up with ?mode=signup).
     if (isLoginHost(host)) {
       const mode = (location.search as Record<string, unknown>)["mode"];

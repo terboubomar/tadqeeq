@@ -12,6 +12,7 @@ import { useCompanyProfileStatus } from "@/hooks/use-company-profile-status";
 import { supabase } from "@/integrations/supabase/client";
 import { loadSupabase } from "@/integrations/supabase/lazy-client";
 import { getEmailCodeStatus } from "@/lib/email-signin.functions";
+import { isLoginHost, platformOriginFor, usesPlatformSubdomain } from "@/lib/login-host";
 import { needsMfaCode } from "@/lib/mfa";
 import { companyProfileErrors, type CompanyProfileField, type CompanyProfileInput, type OnboardingRecord } from "@/lib/onboarding";
 import { getMyOnboarding, saveCompanyProfile } from "@/lib/onboarding.functions";
@@ -22,8 +23,11 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/onboarding")({
   ssr: false,
   // The same sign-in checks as the app itself: a session that still owes a code finishes it on /auth first.
-  beforeLoad: async () => {
+  beforeLoad: async ({ location }) => {
     if (isOpsHost(window.location.host)) throw redirect({ to: "/ops" });
+    if (isLoginHost(window.location.host) || usesPlatformSubdomain(window.location.host)) {
+      throw redirect({ href: platformOriginFor(window.location.host, window.location.protocol) + location.href });
+    }
     const client = await loadSupabase();
     const { data, error } = await client.auth.getUser();
     if (error || !data.user) throw redirect({ to: "/auth" });

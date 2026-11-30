@@ -17,6 +17,7 @@ import {
   handoffUrl,
   isLoginHost,
   loginUrl,
+  platformOriginFor,
   safeState,
   usesLoginSubdomain,
   type LoginSearch,
@@ -58,8 +59,8 @@ function toLoginSubdomain(search: LoginSearch): string {
 }
 
 /**
- * On login.tadqeeq.app: give the signed-in session to tadqeeq.app and forget it here, so only the app keeps
- * (and refreshes) it.
+ * On login.tadqeeq.app: give the signed-in session to platform.tadqeeq.app and forget it here, so only the
+ * platform keeps (and refreshes) it.
  */
 async function handOffToApp(next: string | undefined, state: string | undefined) {
   const { data } = await supabase.auth.getSession();
@@ -73,7 +74,7 @@ async function handOffToApp(next: string | undefined, state: string | undefined)
     // Storage blocked: nothing kept here to clear.
   }
   window.location.replace(
-    handoffUrl(appOriginFor(window.location.host, window.location.protocol), {
+    handoffUrl(platformOriginFor(window.location.host, window.location.protocol), {
       accessToken: session.access_token,
       refreshToken: session.refresh_token,
       next,
