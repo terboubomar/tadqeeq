@@ -21,14 +21,14 @@ import {
   Tags,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { EmptyState } from "@/components/AppShell";
 import { AI_UI_ENABLED } from "@/lib/ai/config";
 import { explainExceptionWithAi } from "@/lib/ai/exception-ai.functions";
 import type { ExceptionAiResult } from "@/lib/ai/exception-ai";
-import { ActionBar, ActionDivider, DetailPanel, PageHeader } from "@/components/workspace/PageKit";
+import { DetailPanel, PageHeader } from "@/components/workspace/PageKit";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -115,7 +115,6 @@ function ExceptionsPage() {
   const [severity, setSeverity] = useState("all");
   const [selectedException, setSelectedException] = useState<AuditException | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
-  const detailRef = useRef<HTMLDivElement>(null);
 
   const updateWorkflow = useMutation({
     mutationFn: ({ periodId, exceptionId, patch }: WorkflowMutation) =>
@@ -178,16 +177,17 @@ function ExceptionsPage() {
   const active = filtered.find((item) => item.id === activeId) ?? filtered[0] ?? null;
   const update = (item: AuditException, patch: Partial<ExceptionWorkflowEntry>) =>
     updateWorkflow.mutate({ periodId: item.periodId, exceptionId: item.id, patch });
-  // From xl up the row fills the detail under the list and scrolls to it; on smaller screens it opens the sheet.
+  // From xl up the row fills the detail panel beside the list; on smaller screens it opens the sheet.
   const openItem = (item: AuditException) => {
     setActiveId(item.id);
     if (typeof window === "undefined") return;
-    if (!window.matchMedia("(min-width: 1280px)").matches) {
-      setSelectedException(item);
-      return;
-    }
-    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    requestAnimationFrame(() => detailRef.current?.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "start" }));
+    if (!window.matchMedia("(min-width: 1280px)").matches) setSelectedException(item);
+  };
+  const statusCounts = {
+    open: exceptions.filter(isOpenException).length,
+    claimable: exceptions.filter((item) => item.status === "claimable").length,
+    recovered: exceptions.filter((item) => item.status === "recovered").length,
+    all: exceptions.length,
   };
 
   return (
@@ -203,9 +203,6 @@ function ExceptionsPage() {
         }
         aside={
           <span className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full border border-border bg-card px-3 py-1 text-[12px] text-muted-foreground">
-              {exceptions.length} استثناء في الملف المحدد
-            </span>
             <Button type="button" variant="outline" size="sm" className="gap-1.5 rounded-full" onClick={() => setRulesOpen(true)}>
               <Tags className="size-4" />
               قواعد التصنيف
@@ -227,37 +224,6 @@ function ExceptionsPage() {
         onSeverity={setSeverity}
       />
 
-      <ActionBar>
-        <div className="relative min-w-0 flex-[1_1_240px]">
-          <Search className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="بحث بالفترة أو الفرع أو البند…"
-            aria-label="بحث في الاستثناءات"
-            className="h-9 border-0 bg-transparent ps-9 shadow-none focus-visible:ring-1"
-          />
-        </div>
-        <ActionDivider />
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger aria-label="الحالة" className="h-9 w-auto min-w-36 gap-2 rounded-lg">
-            <SelectValue placeholder="الحالة" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="open">المفتوحة فقط</SelectItem>
-            <SelectItem value="all">كل الحالات</SelectItem>
-            {Object.entries(EXCEPTION_STATUS_LABELS).map(([value, label]) => (
-              <SelectItem key={value} value={value}>
-                {label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <span className="hidden items-center gap-1.5 px-2 text-[12px] text-muted-foreground lg:inline-flex">
-          <Info className="size-3.5 shrink-0" aria-hidden />
-          الفروقات القابلة للإجراء في هذا الملف فقط.
-        </span>
-      </ActionBar>
 
       {exceptions.length === 0 ? (
         <section className="rounded-2xl border border-border bg-card px-6 py-14 text-center">
@@ -268,12 +234,31 @@ function ExceptionsPage() {
           </p>
         </section>
       ) : (
-        // The list first; the selected exception opens full width under it from xl up (a sheet below xl), laid out in
-        // columns so a long detail does not leave the page empty beside a short list.
-        <div className="space-y-4">
-          <ExceptionList items={filtered} activeId={active?.id ?? null} onOpen={openItem} />
+        // The list with its filters, and from xl up the selected exception in a panel beside it that stays in view while
+        // the list scrolls (a sheet below xl).
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+          <section aria-label="قائمة الاستثناءات" className="min-w-0 overflow-hidden rounded-2xl border border-border bg-card">
+            <header data-noprint className="flex flex-wrap items-center justify-between gap-2.5 border-b border-border px-3 py-2.5 sm:px-4">
+              <StatusFilter value={status} counts={statusCounts} onChange={setStatus} />
+              <div className="relative min-w-0 flex-[1_1_200px] sm:max-w-64">
+                <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+                <Input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="بحث بالفترة أو الفرع أو البند…"
+                  aria-label="بحث في الاستثناءات"
+                  className="h-9 ps-9"
+                />
+              </div>
+            </header>
+            <ExceptionList items={filtered} activeId={active?.id ?? null} onOpen={openItem} />
+            <p className="flex items-center gap-1.5 border-t border-border/70 px-4 py-2.5 text-[11.5px] text-muted-foreground">
+              <Info className="size-3.5 shrink-0" aria-hidden />
+              الفروقات القابلة للإجراء في هذا الملف فقط.
+            </p>
+          </section>
           {active ? (
-            <div ref={detailRef} className="hidden scroll-mt-20 xl:block">
+            <div className="hidden min-w-0 xl:sticky xl:top-4 xl:block xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto xl:rounded-2xl">
               <ExceptionDetail
                 key={active.id}
                 item={active}
@@ -456,7 +441,61 @@ function StatusPill({ status }: { status: ExceptionStatus }) {
   );
 }
 
-/** Compact list: a table from md up, cards on phones. The row opens the detail panel or sheet. */
+const QUICK_STATUSES = [
+  { value: "open", label: "المفتوحة" },
+  { value: "claimable", label: "قابلة للمطالبة" },
+  { value: "recovered", label: "المستردة" },
+  { value: "all", label: "الكل" },
+] as const;
+
+/** The common views as buttons with their counts; every other status from a short menu beside them. */
+function StatusFilter({
+  value,
+  counts,
+  onChange,
+}: {
+  value: string;
+  counts: Record<(typeof QUICK_STATUSES)[number]["value"], number>;
+  onChange: (value: string) => void;
+}) {
+  const quick = QUICK_STATUSES.some((option) => option.value === value);
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <div role="group" aria-label="الحالة" className="inline-flex flex-wrap rounded-lg bg-muted p-0.5">
+        {QUICK_STATUSES.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              "rounded-md px-2.5 py-1.5 text-[12.5px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              value === option.value && "bg-card font-semibold text-foreground shadow-sm",
+            )}
+          >
+            {option.label} <span className="num">{counts[option.value]}</span>
+          </button>
+        ))}
+      </div>
+      <Select value={quick ? "" : value} onValueChange={onChange}>
+        <SelectTrigger aria-label="حالة أخرى" className={cn("h-9 w-auto min-w-28 gap-2 rounded-lg text-[12.5px]", !quick && "border-foreground/40 font-semibold")}>
+          <SelectValue placeholder="حالة أخرى" />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(EXCEPTION_STATUS_LABELS)
+            .filter(([status]) => status !== "claimable" && status !== "recovered")
+            .map(([status, label]) => (
+              <SelectItem key={status} value={status}>
+                {label}
+              </SelectItem>
+            ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
+/** Compact list: a table from md up, rows on phones. The row opens the detail panel or sheet. */
 function ExceptionList({
   items,
   activeId,
@@ -469,22 +508,23 @@ function ExceptionList({
   const branchLabel = useBranchLabel();
   if (!items.length) {
     return (
-      <section className="rounded-2xl border border-border bg-card px-5 py-16 text-center text-sm text-muted-foreground">
+      <div className="px-5 py-16 text-center text-sm text-muted-foreground">
         <CheckCircle2 className="mx-auto mb-3 size-7 text-success" />
         لا توجد استثناءات مطابقة للفلاتر الحالية.
-      </section>
+      </div>
     );
   }
   return (
     <>
-      <section className="hidden overflow-hidden rounded-2xl border border-border bg-card md:block">
+      <div className="hidden md:block">
         <div data-scroll className="max-h-[72vh] overflow-auto">
-          <table className="w-full min-w-[680px] border-collapse text-[13px]">
+          <table className="w-full min-w-[620px] border-collapse text-[13px] xl:min-w-0">
             <thead className="sticky top-0 z-10 bg-surface-raised">
               <tr className="text-xs text-muted-foreground">
                 <Th>الاستثناء</Th>
                 <Th>الفرع</Th>
-                <Th end>الفرق</Th>
+                {/* Beside the detail panel the row keeps its review amount; the difference is in the panel. */}
+                <Th end className="xl:hidden 2xl:table-cell">الفرق</Th>
                 <Th end>محل المراجعة</Th>
                 <Th>الحالة</Th>
               </tr>
@@ -495,7 +535,7 @@ function ExceptionList({
                 return (
                   <tr
                     key={item.id}
-                    className={cn("align-top transition-colors hover:bg-secondary/35", on && "bg-secondary/50 shadow-[inset_-3px_0_0_var(--color-primary)]")}
+                    className={cn("align-top transition-colors hover:bg-secondary/35", on && "bg-secondary/60")}
                   >
                     <Td>
                       <button type="button" onClick={() => onOpen(item)} className="flex max-w-80 items-start gap-2.5 text-start">
@@ -519,7 +559,7 @@ function ExceptionList({
                         <span className="text-muted-foreground">إجمالي الفترة</span>
                       )}
                     </Td>
-                    <MoneyCell value={item.difference} signed />
+                    <MoneyCell value={item.difference} signed className="xl:hidden 2xl:table-cell" />
                     <MoneyCell value={item.reviewAmount} />
                     <Td><StatusPill status={item.status} /></Td>
                   </tr>
@@ -528,14 +568,14 @@ function ExceptionList({
             </tbody>
           </table>
         </div>
-      </section>
-      <ul className="space-y-2 md:hidden">
+      </div>
+      <ul className="divide-y divide-border/60 md:hidden">
         {items.map((item) => (
           <li key={item.id}>
             <button
               type="button"
               onClick={() => onOpen(item)}
-              className="flex w-full items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-start transition-colors hover:bg-secondary/35"
+              className="flex w-full items-center gap-3 px-4 py-3 text-start transition-colors hover:bg-secondary/35"
             >
               <span className={cn("mt-1.5 size-2.5 shrink-0 self-start rounded-[3px]", SEVERITY_MARK[item.severity])} />
               <span className="min-w-0 flex-1">
@@ -580,8 +620,9 @@ function ExceptionDetail({
       title={item.label}
       value={sar(item.reviewAmount)}
     >
-      <div className="grid gap-4 xl:grid-cols-3 xl:gap-6">
-        <div className="min-w-0 space-y-3">
+      <div className="-m-4 divide-y divide-border">
+        <div className="min-w-0 space-y-3 p-4">
+          <h3 className="text-[13px] font-semibold">لماذا ظهر</h3>
           {item.computed !== undefined || item.invoiced !== undefined ? (
             <dl className="divide-y divide-border/70 rounded-xl border border-border text-[13px]">
               {[
@@ -605,15 +646,17 @@ function ExceptionDetail({
             </dl>
           ) : null}
           <div>
-            <p className="text-[12px] font-semibold">طريقة الاحتساب</p>
-            <p className="mt-1.5 rounded-xl bg-surface-raised px-3 py-2.5 text-[12.5px] leading-6">{evidence.formula}</p>
+            <p className="text-[12px] text-muted-foreground">طريقة الاحتساب</p>
+            <p className="mt-1 rounded-xl bg-surface-raised px-3 py-2.5 text-[12.5px] leading-6">{evidence.formula}</p>
           </div>
           {item.code === "JAHEZ_COMPENSATION_UNKNOWN_ORDER" ? <MissingOrderFile item={item} period={period} /> : null}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 p-4">
           <EvidenceRequest item={item} period={period} saving={saving} onUpdate={onUpdate} rules={rules} />
         </div>
-        <div className="min-w-0 space-y-3">
+        <div className="min-w-0 space-y-3 p-4">
+          <h3 className="text-[13px] font-semibold">المتابعة</h3>
+          <StatusTrack status={item.status} />
           <WorkflowFields item={item} saving={saving} onUpdate={onUpdate} />
           <Button type="button" variant="outline" className="w-full gap-1.5" onClick={onEvidence}>
             <Eye className="size-4" />
@@ -676,6 +719,52 @@ function MissingOrderFile({ item, period }: { item: AuditException; period: NonN
           </Button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+const TRACK: { label: string; statuses: ExceptionStatus[] }[] = [
+  { label: EXCEPTION_STATUS_LABELS.new, statuses: ["new"] },
+  { label: EXCEPTION_STATUS_LABELS.reviewing, statuses: ["reviewing", "evidence_requested", "classified"] },
+  { label: EXCEPTION_STATUS_LABELS.claimable, statuses: ["claimable", "contacted"] },
+  { label: EXCEPTION_STATUS_LABELS.disputed, statuses: ["disputed"] },
+  { label: EXCEPTION_STATUS_LABELS.recovered, statuses: ["recovered"] },
+];
+
+/** Where the exception is on the usual path to recovery. Display only: the status still changes from the menu below. */
+function StatusTrack({ status }: { status: ExceptionStatus }) {
+  const current = TRACK.findIndex((step) => step.statuses.includes(status));
+  const offPath = current === -1;
+  return (
+    <div>
+      <ol aria-label="مسار الاستثناء" className="flex items-start">
+        {TRACK.map((step, index) => {
+          const done = !offPath && index < current;
+          const here = !offPath && index === current;
+          return (
+            <li key={step.label} aria-current={here ? "step" : undefined} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
+              {index < TRACK.length - 1 ? (
+                <span aria-hidden className={cn("absolute top-[5px] h-0.5 w-full start-1/2", done ? "bg-success" : "bg-border")} />
+              ) : null}
+              <span
+                aria-hidden
+                className={cn(
+                  "relative size-3 rounded-full border-2 bg-card",
+                  done && "border-success bg-success",
+                  here && "border-primary bg-primary ring-[3px] ring-primary/25",
+                  !done && !here && "border-border",
+                )}
+              />
+              <span className={cn("text-[10.5px] leading-4", here ? "font-semibold text-foreground" : "text-muted-foreground")}>{step.label}</span>
+            </li>
+          );
+        })}
+      </ol>
+      {offPath || !TRACK[current]!.statuses.slice(0, 1).includes(status) ? (
+        <p className="mt-2 text-[12px] text-muted-foreground">
+          الحالة الآن: <span className="font-semibold text-foreground">{EXCEPTION_STATUS_LABELS[status]}</span>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -1198,28 +1287,28 @@ function auditTimestamp(value: string): string {
   }).format(date);
 }
 
-function Th({ children, end = false }: { children: ReactNode; end?: boolean }) {
+function Th({ children, end = false, className }: { children: ReactNode; end?: boolean; className?: string }) {
   return (
-    <th className={cn("whitespace-nowrap border-b border-border px-3.5 py-2.5 text-[11.5px] font-semibold", end ? "text-end" : "text-start")}>
+    <th className={cn("whitespace-nowrap border-b border-border px-3.5 py-2.5 text-[11.5px] font-semibold", end ? "text-end" : "text-start", className)}>
       {children}
     </th>
   );
 }
 
-function Td({ children, end = false }: { children: ReactNode; end?: boolean }) {
-  return <td className={cn("whitespace-nowrap border-b border-border/60 px-3.5 py-2.5", end && "text-end")}>{children}</td>;
+function Td({ children, end = false, className }: { children: ReactNode; end?: boolean; className?: string }) {
+  return <td className={cn("whitespace-nowrap border-b border-border/60 px-3.5 py-2.5", end && "text-end", className)}>{children}</td>;
 }
 
-function MoneyCell({ value, signed = false }: { value?: number; signed?: boolean }) {
+function MoneyCell({ value, signed = false, className }: { value?: number; signed?: boolean; className?: string }) {
   if (value === undefined) {
     return (
-      <Td end>
+      <Td end className={className}>
         <span className="text-muted-foreground">—</span>
       </Td>
     );
   }
   return (
-    <Td end>
+    <Td end className={className}>
       <span
         className={cn(
           "num font-medium",
@@ -1275,8 +1364,8 @@ function EvidenceRequest({
 
   return (
     <div className="text-[12.5px] leading-6">
-      <p className="font-semibold">المستند المطلوب</p>
-      <p className="mt-1">{needed.document}</p>
+      <h3 className="text-[13px] font-semibold">المستند المطلوب</h3>
+      <p className="mt-1.5">{needed.document}</p>
       <p className="mt-1 text-muted-foreground">
         المبلغ المطلوب تفسيره <span className="num">{sar(needed.expectedAmount)}</span>
         {needed.branch ? <> · الفرع {needed.branch}</> : " · على مستوى الفترة"}

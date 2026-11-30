@@ -298,6 +298,56 @@ export function AdsRoiPanel() {
   const history = historyQuery.data ?? [];
   const historyUnavailable = historyQuery.error instanceof Error ? historyQuery.error.message : null;
 
+  const savedAnalyses = (
+    <section aria-labelledby="ads-roi-saved" className="panel overflow-hidden">
+      <header className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+        <h2 id="ads-roi-saved" className="text-[14px] font-bold">
+          التحليلات المحفوظة
+        </h2>
+        {history.length ? <span className="num text-[12px] text-muted-foreground">{history.length}</span> : null}
+      </header>
+      <div className="p-4">
+        {historyUnavailable ? (
+          <p className="text-xs text-muted-foreground">{historyUnavailable}</p>
+        ) : history.length === 0 ? (
+          <p className="text-xs text-muted-foreground">لا توجد تحليلات محفوظة بعد. ارفع تقرير الإعلانات واحفظ التحليل ليظهر هنا.</p>
+        ) : (
+          <ul className={cn("grid gap-2", result && loaded ? "sm:grid-cols-2 xl:grid-cols-3" : "")}>
+            {history.map((item) => (
+              <li key={item.id} className="flex items-center gap-2 rounded-[10px] border border-border p-3">
+                <button
+                  type="button"
+                  onClick={() => openSaved(item.id)}
+                  className="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-start"
+                >
+                  <span className="text-[13px] font-semibold">
+                    هنقرستيشن · <span className="num">{dateRange(item.dateFrom, item.dateTo)}</span>
+                  </span>
+                  <span className="text-[11.5px] text-muted-foreground">
+                    إنفاق <span className="num">{money(item.spent)}</span> · مبيعات <span className="num">{money(item.gmv)}</span>
+                    {item.hasOrders ? " · مع تقرير الطلبات" : ""}
+                  </span>
+                </button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="حذف التحليل"
+                  disabled={deleteMutation.isPending}
+                  onClick={() => {
+                    if (window.confirm(`حذف تحليل ${dateRange(item.dateFrom, item.dateTo)}؟`)) deleteMutation.mutate(item.id);
+                  }}
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+
   return (
     <div className="space-y-5">
       <input
@@ -343,49 +393,13 @@ export function AdsRoiPanel() {
           />
         </div>
       ) : (
-        <UploadArea reading={reading} onFiles={(files) => void handleFiles(files)} />
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+          <UploadArea reading={reading} onFiles={(files) => void handleFiles(files)} />
+          {savedAnalyses}
+        </div>
       )}
 
-      <section className="panel space-y-3 p-5">
-        <h2 className="text-sm font-bold">التحليلات المحفوظة</h2>
-        {historyUnavailable ? (
-          <p className="text-xs text-muted-foreground">{historyUnavailable}</p>
-        ) : history.length === 0 ? (
-          <p className="text-xs text-muted-foreground">لا توجد تحليلات محفوظة بعد. ارفع تقرير الإعلانات واحفظ التحليل ليظهر هنا.</p>
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {history.map((item) => (
-              <li key={item.id} className="flex items-center gap-2 rounded-[10px] border border-border p-3">
-                <button
-                  type="button"
-                  onClick={() => openSaved(item.id)}
-                  className="flex min-w-0 flex-1 flex-col items-start gap-0.5 text-start"
-                >
-                  <span className="text-[13px] font-semibold">
-                    هنقرستيشن · <span className="num">{dateRange(item.dateFrom, item.dateTo)}</span>
-                  </span>
-                  <span className="text-[11.5px] text-muted-foreground">
-                    إنفاق <span className="num">{money(item.spent)}</span> · مبيعات <span className="num">{money(item.gmv)}</span>
-                    {item.hasOrders ? " · مع تقرير الطلبات" : ""}
-                  </span>
-                </button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="حذف التحليل"
-                  disabled={deleteMutation.isPending}
-                  onClick={() => {
-                    if (window.confirm(`حذف تحليل ${dateRange(item.dateFrom, item.dateTo)}؟`)) deleteMutation.mutate(item.id);
-                  }}
-                >
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+      {result && loaded ? savedAnalyses : null}
     </div>
   );
 }
@@ -848,14 +862,14 @@ function BreakEvenSection(props: ResultsProps) {
   const otherPlatform = costs ? costs.paymentFee + costs.deliveryOffer + costs.otherFees : 0;
   const segments = costs
     ? [
-        ...(costs.discount > 0 ? [{ label: `خصمك ${pct(costs.discount).toFixed(1)}%`, value: pct(costs.discount), className: "bg-[#EBD3A8] text-foreground" }] : []),
-        { label: "ضريبة القيمة المضافة", value: pct(costs.vat), className: "bg-[#D9CFBD] text-foreground" },
-        { label: `عمولة المنصة ${pct(costs.commission).toFixed(1)}%`, value: pct(costs.commission), className: "bg-[#A9B5B8] text-foreground" },
+        ...(costs.discount > 0 ? [{ label: `خصمك ${pct(costs.discount).toFixed(1)}%`, value: pct(costs.discount), className: "bg-secondary text-foreground" }] : []),
+        { label: "ضريبة القيمة المضافة", value: pct(costs.vat), className: "bg-surface-raised text-foreground" },
+        { label: `عمولة المنصة ${pct(costs.commission).toFixed(1)}%`, value: pct(costs.commission), className: "bg-ink-muted text-foreground" },
         ...(otherPlatform > 0
-          ? [{ label: "رسوم الدفع وعرض التوصيل ورسوم أخرى", value: pct(otherPlatform), className: "bg-[#8C9A9E] text-white" }]
+          ? [{ label: "رسوم الدفع وعرض التوصيل ورسوم أخرى", value: pct(otherPlatform), className: "bg-muted-foreground text-card" }]
           : []),
         ...(reference?.foodCostRate != null
-          ? [{ label: `تكلفة الطعام ${(reference.foodCostRate * 100).toFixed(0)}%`, value: pct(costs.foodCost), className: "bg-[#6E7F84] text-white" }]
+          ? [{ label: `تكلفة الطعام ${(reference.foodCostRate * 100).toFixed(0)}%`, value: pct(costs.foodCost), className: "bg-ink-2 text-ink-foreground" }]
           : []),
         { label: "يبقى لتغطية الإعلان", value: pct(costs.kept), className: "bg-foreground text-primary" },
       ]
@@ -875,7 +889,6 @@ function BreakEvenSection(props: ResultsProps) {
     <section className="grid gap-7 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
       <div className="space-y-3.5">
         <SectionTitle
-          index="01 · خط التعادل"
           title="من كل 100 ر.س مبيعات من الإعلان، كم يبقى لك؟"
           body={
             reference && reference.breakEvenRoas != null
@@ -1136,11 +1149,10 @@ function VerdictBar({
   );
 }
 
-function SectionTitle({ index, title, body }: { index: string; title: string; body?: string }) {
+function SectionTitle({ title, body }: { title: string; body?: string }) {
   return (
     <div>
-      <p className="text-[11px] font-semibold text-primary-text">{index}</p>
-      <h2 className="mt-0.5 text-base font-bold">{title}</h2>
+      <h2 className="text-base font-bold">{title}</h2>
       {body ? <p className="mt-0.5 text-xs text-muted-foreground">{body}</p> : null}
     </div>
   );
