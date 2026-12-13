@@ -7,7 +7,7 @@ type MarkProps = {
 };
 
 /**
- * «ميزان»: a balance scale with a level beam (the invoice weighed against what it should be) under Tadqeeq's
+ * «تدقيق الفواتير»: a balance scale with a level beam (the invoice weighed against what it should be) under Tadqeeq's
  * amber checkmark (verified). Same rounded, heavy geometry and accent as the ت logo mark; the scale follows the
  * text colour, the checkmark is always amber.
  */

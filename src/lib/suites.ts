@@ -1,9 +1,8 @@
 /**
- * Tadqeeq's two platforms, picked after signing in: «ميزان», the invoice audit and performance center (the main
- * app), and «استرداد», the compensation center. Subscribed clients who can use both choose one; everyone else
- * goes straight to the one they can open.
+ * Tadqeeq's two platforms, picked after signing in: «تدقيق الفواتير», the invoice audit and performance center (the
+ * main app), and «التعويضات», the compensation center (home of the «استرداد» product). Subscribed clients who can use
+ * both choose one; everyone else goes straight to the one they can open.
  */
-import { PRODUCTS } from "./products";
 import type { WorkspacePermission } from "./workspace-access";
 
 export type SuiteKey = "mizan" | "istirdad";
@@ -16,34 +15,30 @@ export interface Suite {
   descriptorEn: string;
   /** Where the platform opens. */
   path: "/dashboard" | "/compensation";
-  /** What is inside, in a few words each, for the picker. */
-  highlights: string[];
 }
 
 export const SUITES: Record<SuiteKey, Suite> = {
   mizan: {
     key: "mizan",
-    name: "ميزان",
-    nameEn: "Mizan",
-    descriptor: "مركز تدقيق الفواتير والأداء",
-    descriptorEn: "Invoice audit & performance center",
+    name: "تدقيق الفواتير",
+    nameEn: "Invoice audit",
+    descriptor: "مطابقة فواتير المنصات، الفروقات، والمتابعة اليومية",
+    descriptorEn: "Platform invoice matching, differences and daily tracking",
     path: "/dashboard",
-    highlights: ["مطابقة فواتير المنصات وكشف الفروقات", "المتابعة اليومية والتقارير", "العروض والإعلانات والاستثناءات"],
   },
   istirdad: {
     key: "istirdad",
-    name: PRODUCTS.istirdad.name,
-    nameEn: PRODUCTS.istirdad.nameEn,
-    descriptor: PRODUCTS.istirdad.descriptor,
-    descriptorEn: PRODUCTS.istirdad.descriptorEn,
+    name: "التعويضات",
+    nameEn: "Compensation",
+    descriptor: "طلبات التعويض من المنصات وأدلتها من الفروع",
+    descriptorEn: "Compensation claims to the platforms, with evidence from the branches",
     path: "/compensation",
-    highlights: ["حالات التعويض والمبالغ المستردة", "الأدلة وبناء ملف الاعتراض", "ربط الفروع عبر Telegram"],
   },
 };
 
 export const SUITE_ORDER: SuiteKey[] = ["mizan", "istirdad"];
 
-/** Permissions that open «ميزان»: any of its reports or audit screens. */
+/** Permissions that open «تدقيق الفواتير»: any of its reports or audit screens. */
 const MIZAN_PERMISSIONS: WorkspacePermission[] = ["reports.read", "financials.read", "periods.read"];
 
 export interface SuiteAccessInput {

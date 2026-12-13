@@ -59,7 +59,7 @@ export const Route = createFileRoute("/compensation")({
 
 type SectionItem = { to: string; label: string; permission: WorkspacePermission };
 
-/** «استرداد» sections, in the same sidebar style as «ميزان». */
+/** «التعويضات» sections, in the same sidebar style as «تدقيق الفواتير». */
 const SECTION_GROUPS: Array<{ title: string; items: SectionItem[] }> = [
   {
     title: "استرداد",
@@ -129,7 +129,7 @@ function CompensationShell() {
       <div className="panel mx-auto mt-10 max-w-md p-7 text-center">
         <p className="text-sm">أكمل تهيئة حسابك أولاً لفتح «استرداد».</p>
         <Link to="/dashboard" className="mt-4 inline-block text-sm font-semibold text-primary">
-          الانتقال إلى ميزان
+          الانتقال إلى تدقيق الفواتير
         </Link>
       </div>
     );
