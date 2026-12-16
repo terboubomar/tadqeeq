@@ -9,7 +9,7 @@ import { useWorkspaceAccess } from "@/components/WorkspaceAccessProvider";
 import { SUITE_ORDER, SUITES, suiteAccess, type SuiteKey } from "@/lib/suites";
 
 /**
- * Switch between «ميزان» and «استرداد», for subscribed clients who can open both: in a light header, or ("dark")
+ * Switch between «تدقيق الفواتير» and «التعويضات», for subscribed clients who can open both: in a light header, or ("dark")
  * full width at the top of the ink sidebar.
  */
 export function SuiteSwitch({ current, tone = "light" }: { current: SuiteKey; tone?: "light" | "dark" }) {

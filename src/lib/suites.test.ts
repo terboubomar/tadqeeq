@@ -12,11 +12,11 @@ const access = (role: WorkspaceRole, over: { onboardingStatus?: string; trial?: 
   });
 
 describe("platform picker", () => {
-  test("a subscribed owner, admin, auditor or viewer picks between ميزان and استرداد", () => {
+  test("a subscribed owner, admin, auditor or viewer picks between تدقيق الفواتير and التعويضات", () => {
     for (const role of ["owner", "admin", "auditor", "viewer"] as const) expect(startDestination(access(role))).toBeNull();
   });
 
-  test("roles that only reach compensation go straight to استرداد", () => {
+  test("roles that only reach compensation go straight to التعويضات", () => {
     expect(startDestination(access("compensation"))).toBe("/compensation");
     expect(startDestination(access("branch_manager"))).toBe("/compensation");
   });
@@ -26,7 +26,7 @@ describe("platform picker", () => {
     expect(startDestination(access("owner", { onboardingStatus: "pending_details" }))).toBe("/dashboard");
   });
 
-  test("a plan without compensation goes straight to ميزان", () => {
+  test("a plan without compensation goes straight to تدقيق الفواتير", () => {
     expect(startDestination(access("owner", { without: ["compensation.read"] }))).toBe("/dashboard");
   });
 });
