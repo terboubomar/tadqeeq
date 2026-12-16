@@ -119,3 +119,8 @@ export function emailInToken(accessToken: string): string | null {
 
 /** sessionStorage key on the app for the state it sent to the login host. */
 export const HANDOFF_STATE_KEY = "tadqeeq-login-state";
+
+/** The domain a server request was made to. Behind the hosting proxy it arrives in x-forwarded-host (as src/server.ts reads it), not Host. */
+export function requestHost(request: Request): string {
+  return request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() || request.headers.get("host") || new URL(request.url).host;
+}

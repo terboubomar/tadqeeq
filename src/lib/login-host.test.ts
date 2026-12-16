@@ -10,6 +10,7 @@ import {
   loginUrl,
   parseHandoff,
   platformOriginFor,
+  requestHost,
   safeState,
   usesLoginSubdomain,
   usesPlatformSubdomain,
@@ -85,5 +86,20 @@ describe("handoff", () => {
   test("reads the email for the confirm step", () => {
     expect(emailInToken(at)).toBe("owner@example.com");
     expect(emailInToken("a.b.c")).toBeNull();
+  });
+});
+
+describe("requestHost", () => {
+  test("prefers the forwarded host the proxy sends", () => {
+    const r = new Request("https://worker.internal/robots.txt", { headers: { host: "worker.internal", "x-forwarded-host": "platform.tadqeeq.app" } });
+    expect(requestHost(r)).toBe("platform.tadqeeq.app");
+  });
+  test("takes the first forwarded host in a list", () => {
+    const r = new Request("https://worker.internal/robots.txt", { headers: { "x-forwarded-host": "platform.tadqeeq.app, proxy.internal" } });
+    expect(requestHost(r)).toBe("platform.tadqeeq.app");
+  });
+  test("falls back to Host, then the URL", () => {
+    expect(requestHost(new Request("https://x/robots.txt", { headers: { host: "tadqeeq.app" } }))).toBe("tadqeeq.app");
+    expect(requestHost(new Request("https://tadqeeq.app/robots.txt"))).toBe("tadqeeq.app");
   });
 });
