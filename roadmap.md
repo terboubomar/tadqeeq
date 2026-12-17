@@ -1,5 +1,6 @@
 
 - [x] Card payments removed at user request; bank transfer only
+- [ ] Finish Google Search Console for the published Lovable site: add verification, correct its same-origin sitemap, publish with approval, verify ownership, and submit the sitemap.
 - [x] Rebuild the homepage steps and product journey with generous whitespace using flowwtics.com; verify desktop, mobile, and links.
 - [x] Match the product section to the uploaded light card-grid reference; preserve all seven products and verify desktop/mobile navigation.
 - [x] Inspect the existing app structure, مُطابِق presentation, shared page controls, and current preview errors for the client-readiness request.

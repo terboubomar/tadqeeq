@@ -42,6 +42,8 @@ Tadqeeq is a production-critical product. It is not an MVP. Preserve existing be
 
 ## Stack and runtime
 
+- Serve same-origin sitemap URLs on the explicitly supported published Lovable host while preserving the custom-domain sitemap and canonical defaults; why: Search Console submissions must cover the verified origin without changing marketing canonicals.
+
 - All installed skills (`.agents/skills`, `.claude/skills`, and Lovable skills) must operate within Tadqeeq's exact stack: TanStack Start v1 (React 19, SSR) targeting Cloudflare Workers (`workerd`), Tailwind CSS v4 (`src/styles.css` OKLCH tokens, no `tailwind.config.js`), shadcn/ui, TypeScript (strict), and Bun.
 - Use `bun` for package management and `bun test` for running tests (never `npm`, `yarn`, `pnpm`, or `vitest`); why: lockfile and test runner are Bun-native.
 - Keep server code `workerd`-compatible: app-internal server logic uses `createServerFn` in `src/lib/*.functions.ts` delegating to `src/lib/*.server.ts`; external webhooks, cron, and public callbacks live under `src/routes/api/public/*`. Never use Supabase Edge Functions or Node-only APIs in SSR/server bundles.

@@ -80,6 +80,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { name: "google-site-verification", content: "ZfIwC8Lh_qVbxkBPTkNZqaqcPL4B-RrDvnJn7zOWc70" },
       { title: "تدقيق · مراجعة فواتير تطبيقات التوصيل" },
       {
         name: "description",

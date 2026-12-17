@@ -23,11 +23,11 @@ import { GUIDES, guideMarkdown } from "./guides";
 import { PRODUCT_PAGES } from "./product-pages";
 import { CONTENT_UPDATED, EXPLAINER_VIDEO, FAQS, FEATURES } from "./site-content";
 
-export function buildSitemap(pages: PublicPage[] = PUBLIC_PAGES) {
+export function buildSitemap(pages: PublicPage[] = PUBLIC_PAGES, origin = SITE_URL) {
   const urls = pages
     .map(
       (page) => `  <url>
-    <loc>${SITE_URL}${page.path}</loc>
+    <loc>${origin}${page.path}</loc>
     <lastmod>${page.lastmod}</lastmod>
     <changefreq>${page.changefreq}</changefreq>
     <priority>${page.priority.toFixed(1)}</priority>

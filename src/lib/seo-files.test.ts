@@ -39,6 +39,16 @@ describe("route coverage", () => {
 });
 
 describe("sitemap.xml", () => {
+  test("the published Lovable sitemap lists same-origin public pages without changing canonical defaults", () => {
+    const xml = buildSitemap(PUBLIC_PAGES, "https://tadqeeq.lovable.app");
+    for (const page of PUBLIC_PAGES) {
+      expect(xml).toContain(`<loc>https://tadqeeq.lovable.app${page.path}</loc>`);
+      expect(xml).toContain(`<lastmod>${page.lastmod}</lastmod>`);
+    }
+    expect(xml).not.toContain(`<loc>${SITE_URL}`);
+    expect(buildSitemap()).toContain(`<loc>https://tadqeeq.app/</loc>`);
+  });
+
   test("lists every public page with an absolute URL and valid lastmod", () => {
     const xml = buildSitemap();
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
